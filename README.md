@@ -35,11 +35,12 @@
 
 ## 每晚自动同步
 
-[GitHub Actions](https://github.com/Hazellinhyy/fafuli/actions/workflows/draw-sync.yml) 按 UTC 13:30（北京时间 21:30）运行 [scheduled_sync.py](scheduled_sync.py)。本机可以关机，手机无需打开页面。同步不使用 AI，聊天日报单独读取本机存档。工作流只有仓库读取权限，代码和日志都不需要登录密码或国内站密钥。
+[GitHub Actions](https://github.com/Hazellinhyy/fafuli/actions/workflows/draw-sync.yml) 每天北京时间 21:30 运行 [scheduled_sync.py](scheduled_sync.py)，22:47 再补查一次。本机可以关机，手机无需打开页面。同步不使用 AI，聊天日报单独读取本机存档。同步任务只读仓库，代码和日志都不需要登录密码或国内站密钥。
 
 1. 脚本向原站发起空请求 `POST /jobs/sync`。两个站各自抓取和验证数据、核对事先存档的号码，并生成下一期五组。双方都到达应查日期、期号相同且无错误时结束。
-2. 开奖延迟、请求失败或两站期号不同，约每 10 分钟再查一次，最多重试 6 次。仍未确认会显示运行失败。可以从工作流页面选择 **Run workflow** 再查，到期前重跑不会覆盖历史记录。修改工作流或定时脚本并推送到主分支也会触发一次验证。
-3. [GitHub 的定时运行规则](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) 允许排队延迟，公开仓库连续 60 天没有活动会停用定时工作流。若停用，可在工作流页面选择 **Enable workflow** 恢复。国内版登录后也会在查看状态时自动补查到期数据。此补查只更新国内版。
+2. 如果开奖延迟、请求失败或两站期号不同，主任务约每 10 分钟再查一次，最多重试 6 次。仍未确认会显示运行失败。22:47 的任务独立触发一次检查，即使主任务漏跑也能补查。两站到期前重跑不会覆盖历史记录。修改工作流或定时脚本并推送到主分支也会触发一次验证。
+3. [同步周报](sync-history.md) 每七天发布一次，展示公开期号、运行时间、检查结果和运行链接。只有生成周报的独立任务申请写入权限，只提交这份文件。若发布失败，下次运行自动重试。周报的提交不会触发新一轮同步。
+4. [GitHub 的定时运行规则](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) 允许排队延迟，公开仓库连续 60 天无活动会停用定时工作流。周报会持续更新默认分支，无需用户登录或手动提交。如果工作流被人为禁用或平台长期拒绝写入，定时运行仍可能中断。国内站另有已登录页面的到期补查功能。
 
 ## Creght 国内版
 

@@ -1,5 +1,6 @@
 """Daily hosted tick. Only the sites can fetch, validate and archive draws."""
 import json
+import os
 import re
 import sys
 import time
@@ -51,10 +52,11 @@ def ledger_issue(ledger, start):
     return issue if next_check == start + DAY else None
 
 
-def run(check=request_check, pause=time.sleep, now=lambda: datetime.now(BEIJING)):
+def run(check=request_check, pause=time.sleep, now=lambda: datetime.now(BEIJING),
+        retries=RETRIES, output=None):
     start = cycle_start(now())
     print(f"Beijing cycle {start.isoformat()}", flush=True)
-    for n in range(RETRIES + 1):
+    for n in range(retries + 1):
         try:
             result = check()
             if not isinstance(result, dict):
@@ -64,16 +66,19 @@ def run(check=request_check, pause=time.sleep, now=lambda: datetime.now(BEIJING)
             print(f"Attempt {n + 1}: mainland={mainland or 'pending'}, "
                   f"original={original or 'pending'}", flush=True)
             if mainland and mainland == original:
+                if output:
+                    with open(output, "a", encoding="utf8") as f:
+                        f.write(f"issue={mainland}\n")
                 return 0
         except HTTPError as error:
             print(f"HTTP {error.code}", flush=True)
         except (HTTPException, OSError, ValueError) as error:
             print(f"Check unavailable ({type(error).__name__})", flush=True)
-        if n < RETRIES:
+        if n < retries:
             pause(601)  # allow for second precision in the servers' retry windows
     print("No matching current draw confirmed. No result inferred.", file=sys.stderr)
     return 1
 
 
 if __name__ == "__main__":
-    sys.exit(run())
+    sys.exit(run(retries=0 if "--once" in sys.argv else RETRIES, output=os.getenv("GITHUB_OUTPUT")))
