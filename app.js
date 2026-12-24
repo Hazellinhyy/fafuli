@@ -74,7 +74,7 @@ function render(){
   page=Math.max(0,keys.indexOf(location.hash.slice(1)));
   $('nav').innerHTML=[0,7,6,5,1,2,3].map(i=>`<button class="${i===page||i===5&&[4,8,9,10].includes(page)?'on':''}" onclick="go(${i})">${pages[i]}</button>`).join('');
   const date=data[0][1],range=`${data[count-1][1]} 至 ${date}　·　共 ${count} 期`;
-  const subtitles=[range,'按参考期计算下一期的筛选条件，可自由叠加或排除。',range,'本机已保存 '+data.length+' 期　·　截至 '+date,'按期号找数字、画红线，也可以点选终点查看凑 9 算式。'];
+  const subtitles=[range,'按参考期计算下一期的筛选条件，可自由叠加或排除。',range,'已保存 '+data.length+' 期　·　截至 '+date,'按期号找数字、画红线，也可以点选终点查看凑 9 算式。'];
   subtitles.push('沿五条斜线排除补数，按百位、十位、个位、和尾和跨度筛选。');
   subtitles.push('每期固定 5 组，百、十、个位按顺序全部相同才算命中。');
   subtitles.push('10 条公开公式，各测两种用法。每期固定取 5 组，按顺序全中才计分。');
@@ -113,6 +113,7 @@ function currentSimulation(){
 const settledPlans=()=>plans.filter(p=>p.win);
 async function readJSON(route){
   const r=await fetch(route,{cache:'no-store'});
+  if(r.status===401)location.replace('/login');
   if(!r.ok)throw Error(route);
   return r.json();
 }
@@ -161,7 +162,7 @@ async function syncDraws(){
     if(!r.ok)throw Error();
     const diff=data.length-prev;
     toast(diff?'新增 '+diff+' 期开奖':'已核对数据源，截至第 '+data[0][0]+' 期');
-  }catch{toast('同步失败，已保留本地记录。请稍后再试。')}
+  }catch{toast('同步失败，已保留上次记录。请稍后再试。')}
   finally{busy=false;render()}
 }
 let planWindow=1;
@@ -199,7 +200,7 @@ function nextForecastPanel(){
     ${row(17,'七格凑9 ＋ 三期均值',plan.picks)}
     ${row(0,'斜向凑9 · 不加均值',plan.unfiltered)}
     <p class="note">两行均按近 15 期同位置频次排序。首行另筛选含三期均值 ${plan.mean} 中任一数字的号码。回测截至第 2026343 期，历史命中率不代表下期概率。</p>
-    ${!saved?'<p class="note">按本地最新记录试算，尚未存档。</p>':saved.picks.join()!==plan.picks.join()?`<details><summary>本期按此前存档核对，以上为重新试算</summary><p class="note">开奖前原存档　${saved.picks.join(' · ')}</p></details>`:'<small class="ndSaved">首行 5 组已存档，开奖后自动核对。</small>'}
+    ${!saved?'<p class="note">按最新记录试算，尚未存档。</p>':saved.picks.join()!==plan.picks.join()?`<details><summary>本期按此前存档核对，以上为重新试算</summary><p class="note">开奖前原存档　${saved.picks.join(' · ')}</p></details>`:'<small class="ndSaved">首行 5 组已存档，开奖后自动核对。</small>'}
   </section>`;
 }
 function planCard(){
@@ -222,8 +223,8 @@ function openChecks(){
 function syncBar(){
   const done=settledPlans(),last=done.at(-1),pending=pendingPlan();
   const checking=busy||live.checking,warning=disconnected||live.error;
-  const msg=disconnected?'本地服务离线，请运行 start.cmd':
-    checking?'正在核对开奖数据…':live.error?'同步失败，已保留本地数据':
+  const msg=disconnected?'暂时无法连接服务':
+    checking?'正在核对开奖数据…':live.error?'同步失败，已保留上次数据':
     '每日 '+live.daily+' 自动同步';
   const details=disconnected?'恢复连接后自动刷新':
     (live.checked?'上次同步 '+localTime(live.checked)+'　':'')+(live.error?'重试 ':'下次 ')+localTime(live.nextCheck)+'（北京时间）';
@@ -1619,7 +1620,7 @@ const ledger=(()=>{
   }
   function audit(){
     const q=inspect();
-    if(!q)return '<section class="card">本机第 2026315–2026343 期与 Excel 左表不一致或期数不足，暂停原表比对。</section>';
+    if(!q)return '<section class="card">第 2026315–2026343 期与 Excel 左表不一致或期数不足，暂停原表比对。</section>';
     const {mismatches:bad,lines,entries,markers,left:sourceCells}=q;
     const front=bad.filter(t=>t.pre),omitted=sourceCells.filter(e=>e.mult&&!e.actual);
     const totals=sourceCells.filter(e=>e.mult).length,actual=sourceCells.filter(e=>e.actual).length;
@@ -2175,7 +2176,7 @@ function interval(h,n){
 }
 function study(){
   if(studyInput!==data)launchStudy();
-  if(studyError)return '<section class="card">学习未完成，请检查本地历史数据。<button class="btn panel" onclick="launchStudy();render()">重新运行</button></section>';
+  if(studyError)return '<section class="card">学习未完成，请检查历史数据。<button class="btn panel" onclick="launchStudy();render()">重新运行</button></section>';
   if(!studyData)return `<section class="card">正在按时间顺序学习 ${data.length} 期记录，逐期验证…</section>`;
   const report=studyData,rows=getStudyRows(),n=rows.length;
   const scores=studyNames.map((_,k)=>rows.reduce((a,b)=>a+Number(b.hits[k]),0));
@@ -2666,7 +2667,8 @@ loadState().then(()=>{
     if(page===4&&query.has('right'))ledger.top();
     else if(page===4&&boardState.col===TAIL_COL&&query.has('line'))locateSlope();
   }
-}).catch(e=>{console.error(e);$('main').innerHTML='<p class="top">数据加载失败，请用 start.cmd 启动本地服务，再刷新页面。</p>'});
+}).catch(e=>{console.error(e);$('main').innerHTML='<p class="top">数据暂时无法加载，请稍后刷新页面。</p>'});
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 setInterval(pollState,30000);
 document.addEventListener('visibilitychange',pollState);
 window.addEventListener('focus',pollState);

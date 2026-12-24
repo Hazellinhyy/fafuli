@@ -3,6 +3,8 @@ from pathlib import Path
 import copy, sys, webbrowser, re, json, urllib.request, threading, socket
 from datetime import datetime, timedelta
 from http.client import HTTPException
+from urllib.parse import parse_qs
+from access import Access, LIFE, COOKIE, CONFIG, configure
 from tracker import BEIJING, DRAW, CHECK, next_check, update_plans
 
 official='https://www.cwl.gov.cn/cwl_admin/front/cwlkj/search/kjxx/findDrawNotice?name=3d&issueCount=30'
@@ -174,15 +176,56 @@ def run_checks():
 
 url = 'http://127.0.0.1:9315/'
 class Page(BaseHTTPRequestHandler):
+    def login_page(self, code=200):
+        message={401:'用户名或密码不正确',429:'尝试次数过多，请 5 分钟后再试'}.get(code,'')
+        page=(root/'login.html').read_text('utf8').replace('<!--message-->',message)
+        self.reply(page.encode(),'text/html',code)
+
+    def redirect(self,location,token=''):
+        self.send_response(303)
+        self.send_header('Location',location)
+        self.send_header('Set-Cookie',f'{COOKIE}={token}; HttpOnly; SameSite=Lax; Path=/; Max-Age={LIFE if token else 0}')
+        self.send_header('Cache-Control','no-store')
+        self.end_headers()
+
     def do_POST(self):
-        if self.path!='/sync' or self.headers.get('Origin')!=url.rstrip('/'):
+        if self.headers.get('Origin')!=url.rstrip('/') or self.headers.get('Host')!=url.split('/')[2]:
             return self.send_error(403)
+        if self.path=='/login':
+            length=self.headers.get('Content-Length','')
+            if not length.isdecimal() or len(length)>4 or not 0<int(length)<=4096:
+                return self.send_error(400)
+            if self.headers.get_content_type()!='application/x-www-form-urlencoded':
+                return self.send_error(415)
+            form=parse_qs(self.rfile.read(int(length)).decode('utf8','replace'))
+            code,token=auth.login(form.get('username',[''])[0],form.get('password',[''])[0])
+            if not token:
+                return self.login_page(code)
+            return self.redirect('/',token)
+        if self.path=='/logout':
+            auth.logout(self.headers)
+            return self.redirect('/login')
+        if not auth.authorized(self.headers):
+            return self.send_error(401)
+        if self.path!='/sync':
+            return self.send_error(404)
         try:
             data=json.dumps(sync()).encode()
         except Exception:
             return self.send_error(503)
         self.reply(data,'application/json')
     def do_GET(self):
+        if self.headers.get('Host')!=url.split('/')[2]:
+            return self.send_error(403)
+        if self.path=='/health':
+            return self.reply(b'{"service":"shuji"}','application/json')
+        path=self.path.split('?')[0]
+        if path=='/login':
+            return self.login_page()
+        if not auth.authorized(self.headers):
+            if path in ('/','/index.html'):
+                return self.login_page()
+            return self.send_error(401)
         if self.path in ('/state','/status'):
             return self.reply(json.dumps(snapshot(self.path=='/state')).encode(),'application/json')
         if self.path=='/app.js':
@@ -192,11 +235,14 @@ class Page(BaseHTTPRequestHandler):
         if self.path.split('?')[0] not in ('/', '/index.html'):
             return self.send_error(404)
         self.reply(Path(__file__).with_name('index.html').read_bytes(),'text/html')
-    def reply(self,data,kind):
-        self.send_response(200)
+    def reply(self,data,kind,code=200):
+        self.send_response(code)
         self.send_header('Content-Type',kind+'; charset=utf-8')
         self.send_header('Content-Length',str(len(data)))
         self.send_header('Cache-Control','no-store')
+        self.send_header('X-Content-Type-Options','nosniff')
+        self.send_header('X-Frame-Options','DENY')
+        self.send_header('Referrer-Policy','no-referrer')
         self.end_headers()
         self.wfile.write(data)
     def log_message(self,*args):
@@ -214,12 +260,17 @@ if __name__ == '__main__':
     try:
         server = LocalServer(('127.0.0.1',9315),Page)
     except OSError:
-        with urllib.request.urlopen(url+'status',timeout=4) as r:
-            if not json.load(r).get('daily'):
+        with urllib.request.urlopen(url+'health',timeout=4) as r:
+            if json.load(r).get('service')!='shuji':
                 raise
         if '--open' in sys.argv:
             webbrowser.open(url)
         sys.exit(0)
+    if not CONFIG.exists():
+        if not sys.stdin or not sys.stdin.isatty():
+            sys.exit('Run python access.py before starting the service')
+        configure()
+    auth=Access()
     initialize()
     threading.Thread(target=run_checks,daemon=True).start()
     if '--open' in sys.argv:
