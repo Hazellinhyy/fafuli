@@ -28,17 +28,26 @@ export function state(_,ctx){
   return reply({...summary(log),draws:rowsOf(log),plans:log.plans});
 }
 export function status(_,ctx){
-  return ownsPage(ctx)?reply(summary(readLedger(ctx))):reply({},401);
+  if(!ownsPage(ctx))return reply({},401);
+  const r=ctx.request,log=readLedger(ctx);
+  // A signed-in page can catch up if the hosted schedule is delayed or paused.
+  // The due check and lock below also cover simultaneous browser and job ticks.
+  if(r.method==='POST'&&r.headers.get('origin')===new URL(r.url).origin){
+    return refresh(ctx,true,log);
+  }
+  return reply(summary(log));
 }
-async function refresh(ctx,automatic){
-  const log=readLedger(ctx),now=Date.now(),draws=rowsOf(log);
-  if(automatic&&now<due(draws[0][1],log.attempt,now))return reply(summary(log));
+async function refresh(ctx,automatic,pageLog){
+  const log=pageLog||readLedger(ctx),now=Date.now();
+  const latest=log.extra[0]||BASE_DRAWS[0];
+  if(automatic&&now<due(latest[1],log.attempt,now))return reply(summary(log));
   if(!automatic&&now-Date.parse(log.attempt)<30000)return reply(summary(log));
   const key='shuji-refresh-'+log.revision;
   if(ctx.cache.incr(key)!==1)return reply({...summary(log),checking:true},202);
   ctx.cache.expire(key,100);
   const next={revision:log.revision+1,attempt:stamp(now)};
   try{
+    const draws=rowsOf(log);
     const {incoming,source}=await freshRows(draws,now);
     const plans=JSON.parse(JSON.stringify(log.plans));
     settle(plans,incoming.concat(draws),Date.now());
@@ -47,7 +56,8 @@ async function refresh(ctx,automatic){
     next.error='SourceUnavailable';
   }
   if(readLedger(ctx).revision===log.revision)ctx.db.update('shuji',log.id,next);
-  return reply(summary(readLedger(ctx)),next.error?503:200);
+  // Preserve access to the existing ledger on a page load even if the source is down.
+  return reply(summary(readLedger(ctx)),next.error&&!pageLog?503:200);
 }
 export async function sync(_,ctx){
   const r=ctx.request;

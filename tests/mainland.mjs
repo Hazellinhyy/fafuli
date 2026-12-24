@@ -50,6 +50,32 @@ test('Creght login boundary, scheduled refresh and retry never replace archived 
     assert.equal(retry.error,'SourceUnavailable');
     assert.equal(retry.nextCheck,'2026-12-26T21:40:00+08:00');
     assert.equal(log.plans.length,2);
+    ctx.request.headers.delete('X-Shuji-Trigger');
+    ctx.request.headers.set('origin','https://demo.site.creght.cn');
+    const before=log.revision;
+    await api.status({},ctx);
+    assert.equal(log.revision,before,'page respects pending retry');
+    Date.now=()=>now+86400000+600000;
+    ctx.request.headers.set('origin','https://example.invalid');
+    await api.status({},ctx);
+    assert.equal(log.revision,before,'foreign origin cannot trigger an update');
+    ctx.request.headers.set('origin','https://demo.site.creght.cn');
+    const offline=await api.status({},ctx);
+    assert.equal(offline.status,200);
+    assert.equal((await offline.json()).latest,'2026345');
+    assert.equal(log.revision,before+1);
+    Date.now=()=>now+86400000+1200000;
+    globalThis.fetch=async()=>Response.json({state:0,result:[
+      {name:'3D',code:'2026346',date:'2026-12-26',red:'0,0,7'},
+      {name:'3D',code:'2026345',date:'2026-12-25',red:'0,0,3'}
+    ]});
+    const recovered=await (await api.status({},ctx)).json();
+    assert.equal(recovered.latest,'2026346');
+    assert.equal(log.plans[1].win,'007');
+    assert.equal(log.plans.length,3);
+    await api.status({},ctx);
+    assert.equal(log.revision,before+2);
+    assert.equal(log.plans.length,3);
   }finally{
     Date.now=savedNow;globalThis.fetch=original;
     delete process.env.SHUJI_TRIGGER;delete process.env.SHUJI_USER_ID;

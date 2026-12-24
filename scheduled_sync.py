@@ -4,6 +4,7 @@ import re
 import sys
 import time
 from datetime import datetime, timedelta, timezone
+from http.client import HTTPException
 from urllib.error import HTTPError
 from urllib.request import HTTPRedirectHandler, Request, build_opener
 
@@ -66,7 +67,7 @@ def run(check=request_check, pause=time.sleep, now=lambda: datetime.now(BEIJING)
                 return 0
         except HTTPError as error:
             print(f"HTTP {error.code}", flush=True)
-        except (OSError, ValueError) as error:
+        except (HTTPException, OSError, ValueError) as error:
             print(f"Check unavailable ({type(error).__name__})", flush=True)
         if n < RETRIES:
             pause(601)  # allow for second precision in the servers' retry windows

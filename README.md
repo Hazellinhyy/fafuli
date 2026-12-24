@@ -31,7 +31,15 @@
 - `LOGIN_CONFIG` 为服务端密文配置，包含用户名、随机盐、迭代次数和 PBKDF2-SHA256 验证值。可用 `python -c "import access,json,getpass; print(json.dumps(access.new_account(input('Username: '), getpass.getpass(), 100000)))"` 在私有终端生成，仅存入托管平台的秘密变量。
 - `FIRST_LOG` 为可选的首次导入记录。只在存储为空时读取，格式与本机 `tracking.json` 一致。此后本机与托管版独立抓取与存档。浏览器中的手绘线条保存在当前设备。
 
-站点登录页对外开放，应用数据和手动同步需登录。定时任务每天北京时间 21:30 请求 `POST /jobs/sync`，随后读取 `GET /jobs/status`。请求头 `X-Shuji-Job: daily` 仅为任务标记。任务接口仅允许到期检查，无法提交自定义号码或读取五组存档。原站的 `mainland` 字段记录国内版最近的定时检查结果。
+站点登录页对外开放，应用数据和手动同步需登录。请求头 `X-Shuji-Job: daily` 仅为任务标记。任务接口仅允许到期检查，无法提交自定义号码或读取五组存档。原站的 `mainland` 字段记录国内版最近的定时检查结果。
+
+## 每晚自动同步
+
+[GitHub Actions](https://github.com/Hazellinhyy/fafuli/actions/workflows/draw-sync.yml) 按 UTC 13:30（北京时间 21:30）运行 [scheduled_sync.py](scheduled_sync.py)。本机可以关机，手机无需打开页面。同步不使用 AI，聊天日报单独读取本机存档。工作流只有仓库读取权限，代码和日志都不需要登录密码或国内站密钥。
+
+1. 脚本向原站发起空请求 `POST /jobs/sync`。两个站各自抓取和验证数据、核对事先存档的号码，并生成下一期五组。双方都到达应查日期、期号相同且无错误时结束。
+2. 开奖延迟、请求失败或两站期号不同，约每 10 分钟再查一次，最多重试 6 次。仍未确认会显示运行失败。可以从工作流页面选择 **Run workflow** 再查，到期前重跑不会覆盖历史记录。修改工作流或定时脚本并推送到主分支也会触发一次验证。
+3. [GitHub 的定时运行规则](https://docs.github.com/en/actions/reference/workflows-and-actions/events-that-trigger-workflows#schedule) 允许排队延迟，公开仓库连续 60 天没有活动会停用定时工作流。若停用，可在工作流页面选择 **Enable workflow** 恢复。国内版登录后也会在查看状态时自动补查到期数据。此补查只更新国内版。
 
 ## Creght 国内版
 
@@ -40,4 +48,4 @@
 1. 用 `node creght/build.mjs` 生成国内版源码。将 `dist/creght/public/research.js` 通过 Creght 上传到项目资源库，保留返回的文件 URL。
 2. 在独立目录拉取 Creght 项目，用 `node creght/build.mjs <拉取目录> <资源URL>` 生成页面和云函数。脚本会写入对应文件，已有工程请先核对差异并备份。通过 Creght CLI 执行 diff、push，检查预览站再发布。
 3. 首次上线时，配置平台用户及 `SHUJI_USER_ID`，按 `platform/table/shuji.json` 建表并仅导入一条起始记录。以本机 tracking.json 的内容为基础添加 extra 空数组和 revision 数字 0。再次部署保留已有表。
-4. 在两个托管环境的秘密变量中设置同一个随机值 `SHUJI_TRIGGER`，在原站将 `SHUJI_CN_ORIGIN` 配为国内站 HTTPS 源地址。触发时原站只发送空请求体与服务端校验头。国内云函数独立查开奖、计算并存档，手机无需访问原站。触发时间沿用原站的云端计划，停用原站前须先迁移计划。若延迟，计划间隔 10 分钟再查，最多重试 6 次。
+4. 在两个托管环境的秘密变量中设置同一个随机值 `SHUJI_TRIGGER`，在原站将 `SHUJI_CN_ORIGIN` 配为国内站 HTTPS 源地址。触发时原站只发送空请求体与服务端校验头。国内云函数独立查开奖、计算并存档，手机无需访问原站。停用原站前须先迁移脚本中的定时入口。
