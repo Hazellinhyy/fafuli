@@ -31,4 +31,13 @@
 - `LOGIN_CONFIG` 为服务端密文配置，包含用户名、随机盐、迭代次数和 PBKDF2-SHA256 验证值。可用 `python -c "import access,json,getpass; print(json.dumps(access.new_account(input('Username: '), getpass.getpass(), 100000)))"` 在私有终端生成，仅存入托管平台的秘密变量。
 - `FIRST_LOG` 为可选的首次导入记录。只在存储为空时读取，格式与本机 `tracking.json` 一致。此后本机与托管版独立抓取与存档。浏览器中的手绘线条保存在当前设备。
 
-本站使用所有者私有访问。为定时任务配置平台服务身份，每天北京时间 21:30 请求 `POST /jobs/sync`，随后读取 `GET /jobs/status`。请求头需包含 `X-Shuji-Job: daily`。该标记仅用于路由，访问控制由私有托管平台负责。请勿在未配置独立任务鉴权的情况下对公网开放任务接口。任务只会在到期时抓取公开开奖，无法提交自定义号码。托管版每次访问也会检查漏期并触发补查。使用自有 Workers 环境时也可绑定内置 `scheduled` 事件，按 UTC 设置触发时间。
+站点登录页对外开放，应用数据和手动同步需登录。定时任务每天北京时间 21:30 请求 `POST /jobs/sync`，随后读取 `GET /jobs/status`。请求头 `X-Shuji-Job: daily` 仅为任务标记。任务接口仅允许到期检查，无法提交自定义号码或读取五组存档。原站的 `mainland` 字段记录国内版最近的定时检查结果。
+
+## Creght 国内版
+
+国内版使用项目自带的访客账号系统，手机用户登录后直接访问国内云函数。正式站没有开放注册入口。云函数还会将当前登录用户的 ID 与服务端的 `SHUJI_USER_ID` 比较。历史存档放在独立的 `shuji` 表中，私有记录不会进入前端代码。
+
+1. 用 `node creght/build.mjs` 生成国内版源码。将 `dist/creght/public/research.js` 通过 Creght 上传到项目资源库，保留返回的文件 URL。
+2. 在独立目录拉取 Creght 项目，用 `node creght/build.mjs <拉取目录> <资源URL>` 生成页面和云函数。脚本会写入对应文件，已有工程请先核对差异并备份。通过 Creght CLI 执行 diff、push，检查预览站再发布。
+3. 首次上线时，配置平台用户及 `SHUJI_USER_ID`，按 `platform/table/shuji.json` 建表并仅导入一条起始记录。以本机 tracking.json 的内容为基础添加 extra 空数组和 revision 数字 0。再次部署保留已有表。
+4. 在两个托管环境的秘密变量中设置同一个随机值 `SHUJI_TRIGGER`，在原站将 `SHUJI_CN_ORIGIN` 配为国内站 HTTPS 源地址。触发时原站只发送空请求体与服务端校验头。国内云函数独立查开奖、计算并存档，手机无需访问原站。触发时间沿用原站的云端计划，停用原站前须先迁移计划。若延迟，计划间隔 10 分钟再查，最多重试 6 次。

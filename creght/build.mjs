@@ -1,0 +1,48 @@
+// Build a Creght source tree outside both Git checkouts. Never copy local account or archive files.
+import {readFileSync,writeFileSync,existsSync,mkdirSync} from 'node:fs';
+import {resolve,dirname} from 'node:path';
+import {fileURLToPath} from 'node:url';
+const root=fileURLToPath(new URL('../',import.meta.url));
+const dest=resolve(process.argv[2]||root+'dist/creght');
+if(dest===resolve(root))throw Error('Use a separate site directory.');
+const load=path=>readFileSync(resolve(root,path),'utf8');
+const save=(path,body)=>{
+  const output=resolve(dest,path);
+  mkdirSync(dirname(output),{recursive:true});
+  writeFileSync(output,body);
+};
+const pages=existsSync(resolve(dest,'page'))?'page':'pages';
+const components=existsSync(resolve(dest,'component'))?'component':'components';
+const login=load('login.html'),app=load('index.html');
+const css=s=>s.match(/<style>([\s\S]*?)<\/style>/)[1];
+const scriptURL=process.argv[3]||'/research.js';
+if(process.argv[2]&&!/^https:\/\/[a-z0-9.-]+\.creght\.(com|cn)\/site\//.test(scriptURL))throw Error('Upload research.js and provide the returned Creght asset URL.');
+const ui={
+  scriptURL,
+  mark:login.match(/<header>([\s\S]*?)<\/header>/)[1],
+  bodyHtml:app.slice(app.indexOf('<header>'),app.indexOf('<script src="app.js">')).replace('action="/logout"','action="/"')
+};
+save(components+'/layout.js',Object.entries(ui).map(([k,v])=>'export const '+k+'='+JSON.stringify(v)+';').join('\n'));
+save(pages+'/Index.tsx',load('creght/Index.jsx').replace('../components/','../'+components+'/'));
+save(pages+'/Login.tsx',"export {default} from './Index';\n");
+save('index.css','html,body{margin:0}button,input,select{font:inherit}button{cursor:pointer}\n'+
+  css(app)+'\n.shujiLogin{'+css(login).replaceAll('body{','&{')+'}\n.shujiLogin main{width:min(100%,412px)}\n.shujiLogin .brand{color:white}\n.shujiLogin .brand em{color:#cff5ea}\n.shujiLogin button{display:block;text-align:center}\n');
+save('talizen.config.ts',"export default {metadata:{title:'数迹 · 福彩 3D 研究室',description:'查看历史开奖，核对模拟记录'},html:{lang:'zh-CN'}};\n");
+const js=load('app.js').replaceAll("readJSON('/state')","readJSON('/func/results.state')")
+  .replaceAll("readJSON('/status')","readJSON('/func/results.status')")
+  .replace("fetch(route,{cache:'no-store'})","fetch(route,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',cache:'no-store'})")
+  .replace("fetch('/sync',{method:'POST'})","fetch('/func/results.sync',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})");
+if(!process.argv[2])save('public/research.js',js);
+const base=JSON.parse(load('draws.json'));
+if(base.length<15||base.some(r=>r.length!==3||!/^\d{7}$/.test(r[0])||!/^\d{4}-\d\d-\d\d$/.test(r[1])||!/^\d{3}$/.test(r[2])))throw Error('Invalid public data');
+const algorithm=load('worker/draws.mjs').replace(',signal:AbortSignal.timeout(10000)','');
+save('backend/func/results.ts','const BASE_DRAWS='+JSON.stringify(base)+';\n'+algorithm+'\n'+load('creght/handler.js'));
+save('platform/table/shuji.json',JSON.stringify({
+  name:'数迹核对存档',desc:'只由服务端维护，历史开奖与模拟存档分开保存。',
+  json_schema:{type:'object',properties:{
+    extra:{type:'array',items:{type:'array',items:{type:'string'}}},
+    plans:{type:'array',items:{type:'object'}},revision:{type:'integer'},
+    checked:{type:'string'},attempt:{type:'string'},source:{type:'string'},error:{type:'string'}
+  },required:['extra','plans','revision']}
+},null,2));
+console.log('Prepared Creght sources for '+base.length+' draws. No private data was copied.');

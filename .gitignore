@@ -11,6 +11,7 @@
 .dev.vars*
 .wrangler/
 .openai/
+.creght/
 .vercel/
 dist/
 node_modules/

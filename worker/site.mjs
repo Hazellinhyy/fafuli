@@ -83,8 +83,40 @@ async function syncCloud(env,automatic){
   await writeObject(env.BUCKET,stateKey,updated,entry);
   return record(env);
 }
-// Sites authenticates service requests at the private site's outer boundary.
-// The job is bounded to due checks and cannot supply numbers or read plans.
+// A scheduled tick carries no draw data or caller input. Both deployments
+// enforce the due time independently and read the official sources themselves.
+const cnKey='jobs/last-mainland-check.json';
+async function mainlandCheck(env,run){
+  if(!env.SHUJI_CN_ORIGIN||!env.SHUJI_TRIGGER)return null;
+  const previous=await env.BUCKET.get(cnKey);
+  const last=previous?await previous.json():null;
+  if(!run||last&&Date.parse(last.nextCheck)>Date.now())return last;
+  const now=Date.now();
+  let result;
+  try{
+    const origin=env.SHUJI_CN_ORIGIN;
+    if(!/^https:\/\/[a-z0-9-]+\.site\.creght\.cn$/.test(origin))throw Error('invalid origin');
+    const response=await fetch(origin+'/func/results.daily',{
+      method:'POST',redirect:'error',signal:AbortSignal.timeout(65000),
+      headers:{'Content-Type':'application/json','X-Shuji-Trigger':env.SHUJI_TRIGGER},body:'{}'
+    });
+    if(!response.ok)throw Error('no reply');
+    const s=await response.json();
+    if(!/^\d{7}$/.test(s.latest)||s.daily!=='21:30'||!Number.isFinite(Date.parse(s.nextCheck)))throw Error('unexpected status');
+    result={latest:s.latest,checked:s.checked,revision:s.revision,source:s.source,error:s.error||null,
+      attempt:stamp(now),nextCheck:s.checking?stamp(now+60000):s.nextCheck};
+  }catch{
+    result={error:'MainlandSyncUnavailable',attempt:stamp(now),nextCheck:stamp(now+60000)};
+  }
+  await writeObject(env.BUCKET,cnKey,result,previous);
+  return result;
+}
+async function runJobs(env,run){
+  const [main,mainland]=await Promise.all([run?syncCloud(env,true):record(env),mainlandCheck(env,run)]);
+  return {...statusOf(main,Date.now()),mainland};
+}
+// Only sanitized availability is returned. There is no caller-supplied URL,
+// issue or result and an early tick cannot force a refresh.
 async function handle(req,env,ctx){
   const url=new URL(req.url),path=url.pathname,method=req.method;
   const origin=req.headers.get('origin');
@@ -92,8 +124,8 @@ async function handle(req,env,ctx){
   if(path==='/jobs/sync'||path==='/jobs/status'){
     if(origin||req.headers.has('oai-authenticated-user-id')||req.headers.get('X-Shuji-Job')!=='daily')
       return json({},403);
-    if(path==='/jobs/sync'&&method==='POST')return json(statusOf(await syncCloud(env,true),Date.now()));
-    if(path==='/jobs/status'&&method==='GET')return json(statusOf(await record(env),Date.now()));
+    if(path==='/jobs/sync'&&method==='POST')return json(await runJobs(env,true));
+    if(path==='/jobs/status'&&method==='GET')return json(await runJobs(env,false));
     return json({},405);
   }
   if(method==='POST'&&origin!==url.origin)return json({},403);
@@ -122,5 +154,5 @@ export default {
     try{return await handle(req,env,ctx)}
     catch(e){console.error('Service failure',e.name);return json({error:'ServiceUnavailable'},503)}
   },
-  async scheduled(event,env,ctx){ctx.waitUntil(syncCloud(env,true))}
+  async scheduled(event,env,ctx){ctx.waitUntil(runJobs(env,true))}
 };
