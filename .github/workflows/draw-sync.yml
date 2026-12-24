@@ -1,0 +1,30 @@
+name: Daily 3D draw sync
+on:
+  schedule:
+    # UTC 13:30 = Beijing 21:30
+    - cron: '30 13 * * *'
+  workflow_dispatch:
+  push:
+    branches: [main]
+    paths:
+      - '.github/workflows/draw-sync.yml'
+      - 'scheduled_sync.py'
+
+permissions:
+  contents: read
+
+concurrency:
+  group: daily-draw-sync
+  cancel-in-progress: false
+
+jobs:
+  sync:
+    if: github.repository == 'Hazellinhyy/fafuli'
+    runs-on: ubuntu-latest
+    timeout-minutes: 85
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803 # v6
+        with:
+          persist-credentials: false
+      - name: Check the two draw archives
+        run: python3 -B scheduled_sync.py
