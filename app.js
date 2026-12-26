@@ -78,8 +78,8 @@ function render(){
   page=bookRoute()?11:Math.max(0,keys.indexOf(location.hash.slice(1)));
   $('nav').innerHTML=[0,11,4,7,6,5,1,2,3].map(i=>`<button class="${i===page||i===5&&[8,9,10].includes(page)?'on':''}" onclick="go(${i})">${pages[i]}</button>`).join('');
   if(page===11){
-    $('main').innerHTML=`<div class="row top adapt"><div><h1>算账</h1><p class="muted">只在本机计算，保存的支出仅存于当前浏览器。</p></div>
-      <button class="btn" onclick="go(${lastPage})">返回${pages[lastPage]}</button></div>`+cashbook.view();
+    $('main').innerHTML=`<div class="row top adapt"><div><h1>算账</h1><p class="muted">开奖后按期自动核对。账目仅保存在当前浏览器。</p></div>
+      <button class="btn" onclick="go(${lastPage})">返回${pages[lastPage]}</button></div>`+cashbook.view(data);
     return;
   }
   lastPage=page;
@@ -149,7 +149,8 @@ async function loadState(){
     else boardState.match=null;
     data=draws;ref=0;
   }
-  live=status;plans=records;disconnected=false;
+  live=status;plans=records;disconnected=false;bookSeed=false;
+  if(bookRoute())cashbook.refresh(data,true);
   return changed;
 }
 function updateSyncBar(){
@@ -157,14 +158,15 @@ function updateSyncBar(){
 }
 let nextStatusPoll=0;
 async function pollState(){
-  if(document.hidden||offlineFile||opening||!data.length||busy||polling||bookRoute()||Date.now()<nextStatusPoll)return;
+  if(bookRoute())cashbook.refresh(data);
+  if(document.hidden||offlineFile||opening||!data.length||busy||polling||Date.now()<nextStatusPoll)return;
   const due=Date.parse(live?.nextCheck);
   if(Number.isFinite(due)&&due>Date.now())return;
   nextStatusPoll=Date.now()+300000;
   polling=true;
   try{
     const status=await readJSON('/status');
-    if(busy||bookRoute())return;
+    if(busy)return;
     disconnected=false;
     if(snapshot||!live||status.revision!==live.revision||status.latest!==live.latest||status.attempt!==live.attempt){
       const prior=data[0]?.[0];
@@ -187,7 +189,6 @@ async function syncDraws(){
     const prev=data.length;
     const r=await fetch('/sync',{method:'POST'});
     if(!r.ok&&r.status!==503)throw Error();
-    if(bookRoute())return;
     await loadState();
     if(!r.ok)throw Error();
     if(bookRoute())return;
@@ -2848,6 +2849,9 @@ function backoff(e){
     nextStatusPoll=Date.now()+day-now%day;
   }else nextStatusPoll=Date.now()+300000;
 }
+// A direct ledger visit starts from locally available results. Only the normal
+// scheduled draw refresh may subsequently need the authenticated results service.
+let bookSeed=false;
 function showSnapshot(){
   let extra=[];
   try{
@@ -2856,11 +2860,21 @@ function showSnapshot(){
       /^\d{7}$/.test(r[0])&&/^\d{4}-\d\d-\d\d$/.test(r[1])&&/^\d{3}$/.test(r[2])&&
       r[0]>publicDraws[0][0]&&(!i||r[0]<cache[i-1][0])))extra=cache;
   }catch{}
-  data=extra.concat(publicDraws);plans=[];snapshot=true;live={latest:data[0][0]};
+  data=extra.concat(publicDraws);plans=[];snapshot=true;
+  const due=Date.parse(data[0][1]+'T21:30:00+08:00')+86400000;
+  live={latest:data[0][0],nextCheck:new Date(due).toISOString()};
 }
 async function openPage(){
-  // The ledger and its old bookmarks share the normal navigation, without loading any draws.
-  if(bookRoute()||data.length||opening){render();return}
+  if(bookRoute()){
+    if(!data.length&&publicDraws.length&&!opening){
+      showSnapshot();bookSeed=!offlineFile;
+    }
+    if(data.length||opening){
+      render();pollState();return;
+    }
+  }
+  if(opening||data.length&&!bookSeed){render();return}
+  bookSeed=false;
   opening=true;loadError='';render();
   try{
     if(offlineFile)showSnapshot();
@@ -2870,7 +2884,10 @@ async function openPage(){
     else if(publicDraws.length){showSnapshot();backoff(e)}
     else loadError='数据暂时无法加载，请稍后刷新页面。';
   }finally{opening=false}
-  if(bookRoute())return;
+  if(bookRoute()){
+    if(!data.length&&loadError){$('main').textContent=loadError;return}
+    render();pollState();return;
+  }
   if(!data.length){render();return}
   const query=new URLSearchParams(location.search);
   if(location.hash==='#diagonal'&&(query.has('hewei')||query.has('right')))boardState.col=TAIL_COL;
@@ -2885,8 +2902,18 @@ async function openPage(){
 }
 window.addEventListener('hashchange',()=>{openPage();window.scrollTo(0,0)});
 window.addEventListener('resize',draw);
+window.addEventListener('storage',e=>{
+  if(!bookRoute())return;
+  if(e.key==='shuji.public.draws'&&publicDraws.length&&e.newValue){
+    try{
+      const newest=JSON.parse(e.newValue)[0]?.[0];
+      if(newest&&newest>data[0]?.[0]){showSnapshot();bookSeed=!offlineFile}
+    }catch{}
+  }
+  if(!e.key||e.key===cashbook.storage||e.key==='shuji.public.draws')cashbook.refresh(data,true);
+});
+setInterval(pollState,30000);
 if(!offlineFile){
-  setInterval(pollState,30000);
   document.addEventListener('visibilitychange',pollState);
   window.addEventListener('focus',pollState);
 }
