@@ -831,96 +831,81 @@ h2,.name{font-size:16px}.tabs button{padding:5px 7px;font-size:12px}
 
 
 .status form{margin:0}.status button{background:transparent;color:#146c59;border:1px solid #d4e5e0;border-radius:9px;padding:7px 12px;font-size:14px;cursor:pointer}.status button:hover{background:#edf8f3}
-/* Personal records and what-if calculations */
-header nav{min-width:0;overflow-x:auto;gap:clamp(13px,2vw,28px)}
+/* Local expense calculator inside the shared research navigation. */
+header nav{min-width:0;overflow-x:auto;gap:clamp(14px,1.7vw,26px)}
 header nav button{flex:none}
-.bkTabs button{padding:8px 18px;font-size:14px}
-.bkPage{display:grid;gap:16px;min-width:0}
-.bkControls{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:9px}
-.bkPage .card .bkControls{margin-top:17px}
-.bkSummary{display:grid;grid-template-columns:1.2fr 1fr 1fr 1fr;background:linear-gradient(115deg,#083e3a,#095b4b);color:#fff;border-radius:17px;padding:23px 6px}
-.bkSummary>div{padding:0 24px;display:grid;gap:5px;border-left:1px solid #ffffff30;min-width:0}
-.bkSummary>div:first-child{border:0}
-.bkSummary small{color:#cae7df;font-size:13px}
-.bkSummary b{font:600 clamp(21px,2.2vw,30px)/1.3 Arial;letter-spacing:-.4px;overflow-wrap:anywhere}
-.bkSummary>div:first-child b{color:#a2f2cd}
+@media(max-width:1140px){
+  header .wrap{height:auto;gap:0;flex-wrap:wrap;padding-top:12px}
+  header nav{order:3;width:100%;height:48px;justify-content:space-between;gap:6px}
+}
+@media(max-width:720px){
+  header nav{display:grid;grid-template-columns:repeat(5,auto);gap:0 5px;height:auto;margin-top:6px}
+  header nav button{height:38px;font-size:clamp(12px,3.55vw,14px)}
+}
+.bkPage{display:grid;gap:16px;grid-template-columns:minmax(0,1fr)}
+.bkControls,.bkTotal,.bkSummary{display:flex;align-items:center;flex-wrap:wrap;justify-content:space-between;gap:10px}
 .bkPage .tools{flex-wrap:wrap}
-.bkPage .btn,.bkPage select{font-size:14px;min-height:37px;padding:0 12px}
-.bkPage .btn[aria-pressed=true]{color:#00634d;background:#e3f6ee;border-color:#84ceb8}
-.bkForm,.bkInputs,.bkSelectors{display:grid;gap:14px;margin-top:18px}
-.bkForm{grid-template-columns:1.1fr .9fr 1fr 1fr 1.45fr}
+.bkPage .btn,.bkPage select{font-size:14px;min-height:38px;padding:0 12px}
+.bkPage .tabs button{padding:6px 15px}
+.bkForm{display:grid;gap:14px;margin-top:20px;grid-template-columns:1.55fr 1fr repeat(3,.75fr)}
+.bkMeta{grid-template-columns:minmax(155px,1fr) 1fr 2.2fr}
 .bkPage label{min-width:0;display:grid;gap:6px;font-size:13px;color:#445e5a}
 .bkPage input,.bkPage select{min-width:0;max-width:100%;height:42px}
-.bkPage input{width:100%;font:16px Arial,"Microsoft YaHei",sans-serif;padding:0 10px;color:#183731}
+.bkPage input{width:100%;font:16px Arial,"Microsoft YaHei",sans-serif;padding:0 10px;color:#183731;cursor:text}
 .bkPage input::placeholder{font-size:13px;color:#768987}
 .bkPage input:focus,.bkPage select:focus{outline:2px solid #288e77;outline-offset:0}
-.bkPage .bkGain{color:#00785c}
 .bkPage .bkLoss{color:#b23828}
-.bkEmpty{padding:40px 8px;text-align:center;color:#59736e}
-.bkList{margin-top:16px}
-.bkHead,.bkRow{display:grid;grid-template-columns:1.2fr 1.55fr 1fr 1fr 1fr 1.1fr;align-items:center;gap:10px;text-align:right;padding:14px 12px}
-.bkHead{background:#f2f7f6;color:#59726d;border-radius:8px;font-size:13px}
-.bkRow{overflow-wrap:anywhere;border-bottom:1px solid #e9efec}
+.bkTotal{margin-top:20px;background:linear-gradient(115deg,#083e3a,#095b4b);border-radius:14px;padding:19px 23px;color:#fff;overflow-wrap:anywhere}
+.bkTotal small{color:#cae7df}
+.bkTotal strong{display:block;font:600 clamp(29px,3vw,38px)/1.2 Arial;letter-spacing:-.6px;margin-top:4px}
+.bkTotal span{color:#d0f5e4;font-size:16px}
+.bkSave{margin-top:20px}
+.bkSummary{padding:13px 16px;background:#edf7f3;border-radius:10px;margin-top:18px;color:#355f54}
+.bkSummary b{margin-left:7px;font-size:20px;color:#006750;overflow-wrap:anywhere}
+.bkEmpty{padding:35px 8px 15px;text-align:center;color:#59736e}
+.bkList{margin-top:10px}
+.bkHead,.bkRow{display:grid;grid-template-columns:1fr 2.5fr 1.35fr 1fr 1fr;align-items:center;gap:10px;padding:14px 12px;border-bottom:1px solid #e9efec}
+.bkHead{color:#59726d;font-size:13px}
+.bkRow{overflow-wrap:anywhere}
 .bkRow:last-child{border:none}
-.bkRow>div:nth-child(-n+2),.bkHead span:nth-child(-n+2){text-align:left}
-.bkRow>div:nth-child(2){white-space:pre-wrap;color:#4a635e}
-.bkRow>div:nth-child(5){font-weight:bold}
-.bkRow>div:first-child small{display:block}
-.bkRow>div:not(:first-child) small{display:none}
+.bkRow>div:nth-child(3){white-space:pre-wrap;color:#4a635e}
+.bkHead>span:nth-last-child(-n+2),.bkRow>div:nth-child(4){text-align:right}
+.bkRow>div:nth-child(4){font-weight:bold;font-size:16px}
+.bkRow small{display:block}
 .bkRow .tools{justify-content:flex-end}
-.bkRow em{color:#946115;background:#fff4de;padding:4px 6px;border-radius:5px;font-size:13px;font-style:normal}
 .bkRow button{min-height:32px}
 .bkRow .bkDelete{color:#865345}
-.bkForecast{display:grid;grid-template-columns:minmax(0,1.25fr) minmax(0,1fr);gap:18px}
-.bkInputs{grid-template-columns:repeat(2,minmax(0,1fr))}
-.bkInputs label:nth-child(5){grid-column:1/-1}
-.bkRef{margin-top:20px;padding:15px 16px;border-radius:12px;background:#f0f7f5;color:#27564c}
-.bkSelectors{grid-template-columns:minmax(0,.87fr) minmax(0,1.2fr);margin:10px 0;gap:8px}
-.bkTotal{border-radius:12px;background:#f1f7f5;display:grid;gap:5px;margin:20px 0;padding:22px}
-.bkTotal strong{font:600 clamp(27px,3vw,39px)/1.25 Arial;letter-spacing:-.7px;overflow-wrap:anywhere}
-.bkTotal span{color:#46645d}
-.bkMeter{margin:17px 0}
-.bkMeter>.row{flex-wrap:wrap;gap:4px}
-.bkMeter>div+div{margin-top:7px;background:#f1f4f4;border-radius:4px;height:9px}
-.bkMeter i{display:block;height:100%;border-radius:4px}
-.bkSpent{background:#d6a358}.bkEarned{background:#148a73}
-.bkOutcome{overflow-wrap:anywhere}
-.bkRisk{margin-top:16px;padding-top:14px;border-top:1px solid var(--line);font-size:13px;color:#815021}
-@media(max-width:960px){
-  .bkSummary>div{padding:0 15px}
-  .bkForm{grid-template-columns:repeat(4,minmax(0,1fr))}
-  .bkForm label:last-child{grid-column:1/-1}
-  .bkForecast{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+@media(max-width:980px){
+  .bkForm:not(.bkMeta){grid-template-columns:repeat(4,minmax(0,1fr))}
+  .bkForm:not(.bkMeta) label:first-child{grid-column:1/-1}
 }
 @media(max-width:760px){
-  .bkPage,.bkForecast{grid-template-columns:minmax(0,1fr);gap:12px}
+  .bkPage{gap:12px}
   .bkPage .card{padding:16px}
-  .bkSummary{grid-template-columns:repeat(2,minmax(0,1fr));padding:16px 0;row-gap:18px}
-  .bkSummary>div{gap:2px;padding:0 13px}
-  .bkSummary>div:nth-child(odd){border:none}
-  .bkSummary small{font-size:12px}
-  .bkForm{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 9px}
+  .bkForm:not(.bkMeta),.bkMeta{grid-template-columns:repeat(2,minmax(0,1fr));gap:12px 9px;margin-top:14px}
+  .bkMeta label:last-child{grid-column:1/-1}
   .bkPage .btn,.bkPage select{padding:0 9px;font-size:13px}
   .bkControls>.tools{gap:7px}
+  .bkPage .tabs button{padding:6px 9px}
+  .bkTotal{padding:14px 16px;margin-top:14px}
+  .bkTotal span{font-size:14px}
+  .bkSave{margin-top:14px}
+  .bkSave .tools{margin-left:auto}
   .bkForm input[type=date]{padding:0 4px;font-size:14px}
   .bkHead{display:none}
-  .bkRow{padding:14px 0;grid-template-columns:repeat(3,minmax(0,1fr));gap:9px 5px;text-align:left}
-  .bkRow>div:first-child{grid-column:1/3;font-size:14px}
-  .bkRow>div:nth-child(2){grid-column:1/-1;font-size:13px}
-  .bkRow>div:last-child{grid-column:3;grid-row:1;gap:9px}
-  .bkRow>div:not(:first-child) small{display:block;font-size:12px}
-  .bkRow>div:nth-child(5){text-align:right}
-  .bkRef,.bkTotal{padding:12px}
-  .bkSelectors{grid-template-columns:minmax(0,1fr) minmax(0,1.4fr)}
-  .bkInputs{gap:12px 8px}
+  .bkRow{padding:14px 0;grid-template-columns:minmax(0,1.4fr) minmax(0,1fr);gap:8px 5px}
+  .bkRow>div:first-child{font-size:14px}
+  .bkRow>div:nth-child(2),.bkRow>div:nth-child(3){grid-column:1/-1;font-size:13px}
+  .bkRow>div:last-child{grid-column:2;grid-row:1;gap:9px}
+  .bkRow>div:nth-child(4){text-align:left;grid-column:1/-1}
 }
-@media(max-width:390px){.bkSelectors{grid-template-columns:minmax(0,1fr)}.bkForm label:first-child{grid-column:1/-1}.bkForm label:last-child{grid-column:auto}}
+@media(max-width:365px){.bkMeta{grid-template-columns:minmax(0,1fr)}.bkSummary{padding:10px}}
 </style>
 <header><div class="wrap">
 <div class="brand"><svg width="36" height="36" viewBox="0 0 36 36" fill="none"><rect width="36" height="36" rx="11" fill="#00866b"/><g fill="white"><circle cx="10" cy="11" r="3.2"/><circle cx="26" cy="25" r="3.2"/><path d="M7.7 23.2L23.6 8.7C27 5.6 31 10.5 27.9 13.3L12.1 27.8C8.7 30.8 4.6 26 7.7 23.2"/></g><circle cx="18" cy="18" r="2.1" fill="#00866b"/></svg>数迹<em>福彩 3D</em></div>
 <nav id="nav"></nav><div class="status"><form action="/logout" method="post"><button type="submit">退出登录</button></form></div>
 </div></header>
-<main class="wrap" id="main"><p class="top">正在加载开奖数据…</p></main>
+<main class="wrap" id="main"><p class="top">正在加载…</p></main>
 <footer class="wrap"><span>仅供概率学习与模拟。各期开奖独立，历史频次无法保证下期命中。</span><span><a href="https://www.cwl.gov.cn/ygkj/wqkjgg/fc3d/" target="_blank" rel="noopener">中国福彩网 ↗</a><a href="https://caipiao.eastmoney.com/pub/Result/History/fc3d?page=1" target="_blank" rel="noopener">历史数据 ↗</a><a href="https://mzj.gz.gov.cn/gzfcw/gczn/fcsd/content/post_8631790.html" target="_blank" rel="noopener">玩法规则 ↗</a></span></footer>
 <div id="toast" hidden role="status"></div>
 <script src="app.js"></script>
