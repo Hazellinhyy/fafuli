@@ -229,7 +229,8 @@ class Page(BaseHTTPRequestHandler):
         if self.path in ('/state','/status'):
             return self.reply(json.dumps(snapshot(self.path=='/state')).encode(),'application/json')
         if self.path=='/app.js':
-            return self.reply(Path(__file__).with_name('app.js').read_bytes(),'text/javascript')
+            scripts = ('app.js', 'book-entry.js', 'cashbook.js')
+            return self.reply(b'\n'.join((root / name).read_bytes() for name in scripts),'text/javascript')
         if self.path=='/draws.json':
             return self.reply(cache.read_bytes(),'application/json')
         if self.path.split('?')[0] not in ('/', '/index.html'):

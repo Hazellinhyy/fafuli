@@ -20,7 +20,7 @@ info:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 11v5m0-9v.5'
 };
 function icon(name){return `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name]}"/></svg>`}
 const title=(i,t)=>`<h2 class="name">${icon(i)}${t}</h2>`;
-const pages=['数据总览','凑9实验室','历史回测','开奖记录','自由连线','斜向凑9','学习对比','民间公式','分歧核对','自动合成','七格法与三向红线回测'],keys=['home','lab','test','history','diagonal','predict','study','methods','audit','combine','pairtest'];
+const pages=['数据总览','凑9实验室','历史回测','开奖记录','自由连线','斜向凑9','学习对比','民间公式','分歧核对','自动合成','七格法与三向红线回测','算账与收益','收益预测'],keys=['home','lab','test','history','diagonal','predict','study','methods','audit','combine','pairtest','accounts','forecast'];
 const digits=s=>Array.from(s,Number);
 const sum=s=>digits(s).reduce((a,b)=>a+b,0);
 const span=s=>Math.max(...s)-Math.min(...s);
@@ -72,7 +72,7 @@ function render(){
   if(!data.length)return;
   ink.release();
   page=Math.max(0,keys.indexOf(location.hash.slice(1)));
-  $('nav').innerHTML=[0,7,6,5,1,2,3].map(i=>`<button class="${i===page||i===5&&[4,8,9,10].includes(page)?'on':''}" onclick="go(${i})">${pages[i]}</button>`).join('');
+  $('nav').innerHTML=[0,11,7,6,5,1,2,3].map(i=>`<button class="${i===page||i===5&&[4,8,9,10].includes(page)||i===11&&page===12?'on':''}" onclick="go(${i})">${pages[i]}</button>`).join('');
   const date=data[0][1],range=`${data[count-1][1]} 至 ${date}　·　共 ${count} 期`;
   const subtitles=[range,'按参考期计算下一期的筛选条件，可自由叠加或排除。',range,'已保存 '+data.length+' 期　·　截至 '+date,'按期号找数字、画红线，也可以点选终点查看凑 9 算式。'];
   subtitles.push('沿五条斜线排除补数，按百位、十位、个位、和尾和跨度筛选。');
@@ -81,6 +81,7 @@ function render(){
   subtitles.push('对照手写表与第 2026315–2026343 期的开奖数据。只列出与取数或标线规则有分歧的记录。');
   subtitles.push('把斜向凑 9、三期均值和右侧八区合在一起，再按近 15 期位置频次排序。');
   subtitles.push('两种方法每期各选 5 组。百、十、个位与实开顺序完全一致才算命中。');
+  subtitles.push('只统计手动记录的实际投入和到账奖金。','根据你输入的金额和次数测算，不使用历史开奖或模拟号码。');
   $('main').innerHTML=`<div class="row top"><div><h1>${pages[page]}</h1><p class="muted">${subtitles[page]}</p></div>
   <div class="tools">${page===0||page===2?`<select aria-label="统计区间" onchange="count=+this.value;render()">${opts([7,15,30,50,100,200].filter(n=>n+15<=data.length).map(n=>[n,'近 '+n+' 期']),count)}</select>`:''}
   ${page===1?`<button class="btn" onclick="mode=[1,0,0];ref=0;limit=30;render()">重置规则</button>`:''}
@@ -93,7 +94,9 @@ function render(){
   ${page===8?'<button class="btn" onclick="ledger.enter()">回到凑 9 小表</button><button class="btn" onclick="ledger.csv()">导出分歧</button>':''}
   ${page===10?'<button class="btn" onclick="ledger.enter()">回到右图</button>':''}
   ${page===5?'<button class="btn" onclick="go(10)">七格＋三向回测</button>':''}
-  <button class="btn primary" onclick="syncDraws()" ${busy?'disabled':''}>${icon('sync')}${busy?'同步中…':'同步开奖'}</button></div></div>`+[home,lab,test,historyPage,diagonal,prediction,study,methodsPage,ledger.audit,combine.show,pairTest.view][page]();
+  ${page>=11?cashbook.tabs():`<button class="btn primary" onclick="syncDraws()" ${busy?'disabled':''}>${icon('sync')}${busy?'同步中…':'同步开奖'}</button>`}</div></div>`+[home,lab,test,historyPage,diagonal,prediction,study,methodsPage,ledger.audit,combine.show,pairTest.view,()=>cashbook.view(),()=>cashbook.forecast()][page]();
+  if(page===11)cashbook.mount();
+  if(page===12)cashbook.calculate();
   if(page===9)combine.mount();
   if(page===0)draw();
   if(page===4){trialEditor.refresh();linkPath();focusCell();ink.mount();ledger.mount()}

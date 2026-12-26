@@ -28,7 +28,11 @@ save(pages+'/Login.tsx',"export {default} from './Index';\n");
 save('index.css','html,body{margin:0}button,input,select{font:inherit}button{cursor:pointer}\n'+
   css(app)+'\n.shujiLogin{'+css(login).replaceAll('body{','&{')+'}\n.shujiLogin main{width:min(100%,412px)}\n.shujiLogin .brand{color:white}\n.shujiLogin .brand em{color:#cff5ea}\n.shujiLogin button{display:block;text-align:center}\n');
 save('talizen.config.ts',"export default {metadata:{title:'数迹 · 福彩 3D 研究室',description:'查看历史开奖，核对模拟记录'},html:{lang:'zh-CN'}};\n");
-const js=load('app.js').replaceAll("readJSON('/state')","readJSON('/func/results.state')")
+save('backend/func/book.ts',load('book-entry.js')+'\n'+load('creght/book.js'));
+save('platform/table/cashbook.json',load('creght/cashbook.json'));
+const js=[load('app.js'),load('book-entry.js'),load('cashbook.js')].join('\n')
+  .replace("const bookApi=''","const bookApi='/func/book.'")
+  .replaceAll("readJSON('/state')","readJSON('/func/results.state')")
   .replaceAll("readJSON('/status')","readJSON('/func/results.status')")
   .replace("fetch(route,{cache:'no-store'})","fetch(route,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',cache:'no-store'})")
   .replace("fetch('/sync',{method:'POST'})","fetch('/func/results.sync',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})");
