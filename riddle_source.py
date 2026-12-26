@@ -5,6 +5,7 @@ import re
 import time
 import urllib.request
 import webbrowser
+from http.client import HTTPException
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent
@@ -51,10 +52,31 @@ def training_data(rows):
         [i, text, draws.get(i, '')] for i, text, _ in latest[:2]]}
 
 
+def refresh_portable(page):
+    """Refresh only the designated public feed in an existing offline page."""
+    html = page.read_text('utf8')
+    marker = re.compile(r'<script id="puzzle-feed">(?:window.localPuzzleFeed=([^<]+);)?</script>')
+    match = marker.search(html)
+    if not match:
+        raise ValueError('Missing portable riddle page')
+    previous = json.loads(match[1] or '[]')
+    rows = read_riddles()
+    if previous and previous[0][0] > rows[0][0]:
+        return previous[0][0]
+    if rows != previous:
+        feed = json.dumps(rows, ensure_ascii=False)
+        tag = '<script id="puzzle-feed">window.localPuzzleFeed='+feed+';</script>'
+        temp = page.with_suffix('.tmp')
+        temp.write_text(html[:match.start()]+tag+html[match.end():], encoding='utf8')
+        temp.replace(page)
+    return rows[0][0]
+
+
 if __name__ == '__main__':
     parser = argparse.ArgumentParser()
     parser.add_argument('--build', action='store_true', help='Build the verified training snapshot')
     parser.add_argument('--open', action='store_true', help='Refresh the portable page, then open it locally')
+    parser.add_argument('--refresh', action='store_true', help='Refresh the portable page without opening a browser')
     parser.add_argument('--cache', type=Path, help='Use numbered local HTML pages for an offline build')
     args = parser.parse_args()
     if args.build:
@@ -70,24 +92,14 @@ if __name__ == '__main__':
         out = json.dumps(seed, ensure_ascii=False, separators=(',', ':'))
         (ROOT/'riddle-seed.js').write_text('const riddleSeed='+out+';\n', encoding='utf8')
         print(len(seed['samples']), seed['samples'][0][0], seed['samples'][-1][0])
-    elif args.open:
+    elif args.open or args.refresh:
         page = ROOT/'字谜试算.html'
-        html = page.read_text('utf8')
-        marker = re.compile(r'<script id="puzzle-feed">[^<]*</script>')
-        if not marker.search(html):
-            raise ValueError('Missing portable riddle page')
         try:
-            rows = read_riddles()
-            feed = json.dumps(rows, ensure_ascii=False)
-            new_html = marker.sub(lambda _: '<script id="puzzle-feed">window.localPuzzleFeed='+feed+';</script>', html)
-            if new_html != html:
-                temp = page.with_suffix('.tmp')
-                temp.write_text(new_html, encoding='utf8')
-                temp.replace(page)
-            print('已抓取至第', rows[0][0], '期。')
-        except (ValueError, OSError):
+            print('已抓取至第', refresh_portable(page), '期。')
+        except (ValueError, OSError, HTTPException):
             print('未能联网，使用上次保存的字谜。')
-        webbrowser.open(page.as_uri()+'#riddles')
+        if args.open:
+            webbrowser.open(page.as_uri()+'#riddles')
     else:
         rows = read_riddles()
         (ROOT/'字谜更新.json').write_text(json.dumps(rows, ensure_ascii=False), encoding='utf8')

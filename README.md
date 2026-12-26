@@ -10,7 +10,7 @@
 
 `node creght/build.mjs` 会在 `dist/creght/portable` 生成单文件「字谜试算.html」，可直接离线打开，支持手填、补录新期、补开奖号和 JSON 导入导出。联网时 Windows 可双击同目录的「联网更新字谜.cmd」，用本机 Python 3 读取最新列表再打开本地页面。只打开 HTML 不会请求外部数据。离线文件和线上页面分别保存数据，清理浏览器前请导出。
 
-`python -B riddle_source.py` 可单独生成「字谜更新.json」。维护历史快照时，在核对本地开奖数据后运行 `python -B riddle_source.py --build`，再重新构建。`--cache 目录` 可配合 `--build` 读取本机已有的 1.html 至 20.html。
+`python -B riddle_source.py --refresh` 可在离线版目录下仅更新本机 HTML 的公开字谜缓存，不打开浏览器。`python -B riddle_source.py` 可单独生成「字谜更新.json」。维护历史快照时，在核对本地开奖数据后运行 `python -B riddle_source.py --build`，再重新构建。`--cache 目录` 可配合 `--build` 读取本机已有的 1.html 至 20.html。
 
 ## 邯郸道的太湖解释
 
