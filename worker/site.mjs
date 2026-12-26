@@ -140,6 +140,8 @@ async function handle(req,env,ctx){
     return json(statusOf(s,Date.now()),s.log.error?503:200);
   }
   if(path==='/'||path==='/index.html')return html(ASSETS.index);
+  if(path==='/handan')return json(await handanArticles());
+  if(path==='/riddles')return json(await fetchPuzzles());
   if(path==='/app.js')return new Response(ASSETS.js,{headers:{...headers,'Content-Type':'text/javascript; charset=utf-8'}});
   if(!['/status','/state','/draws.json'].includes(path))return json({},404);
   let s=await record(env);

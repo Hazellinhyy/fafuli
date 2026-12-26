@@ -8,6 +8,44 @@ execFileSync(process.execPath,['creght/build.mjs']);
 const source=readFileSync('dist/creght/backend/func/results.ts','utf8');
 const api=await import('data:text/javascript;base64,'+Buffer.from(source).toString('base64'));
 
+test('Column access is private and requires a matching author, date and original article',async()=>{
+  const code=readFileSync('dist/creght/backend/func/handan.ts','utf8');
+  const {latest}=await import('data:text/javascript;base64,'+Buffer.from(code).toString('base64'));
+  const owner=process.env.SHUJI_USER_ID,original=globalThis.fetch;
+  const root='https://www.cai8.cn/3d/zmthds/',file='20261226_1638899.html';
+  const name='3D26346期[邯郸道]太湖解释 今日东 海平面',published='2026-12-26 00:30:43';
+  const ctx={auth:{currentUser:()=>null},request:new Request('https://demo.site.creght.cn/func/handan.latest',
+    {method:'POST',headers:{origin:'https://demo.site.creght.cn'}})};
+  const calls=[];
+  let heading=name;
+  const row=(url,headline)=>`<h1><a href="${url}" target="_blank">${headline}</a><span>${published}</span></h1>`;
+  try{
+    process.env.SHUJI_USER_ID='owner';
+    globalThis.fetch=async url=>{
+      calls.push(url);
+      if(url===root)return new Response(row('https://other.invalid/'+file,name)+row(root+file,name.replace('邯郸道','另一位'))+
+        row(root+'20261225_11.html',name)+row(root+file,name.replace('3D','排列三')));
+      if(url===root+'list_6_2.html')return new Response(row(root+file,name));
+      if(url===root+file)return new Response(`<h1>${heading}</h1><span>${published}</span>`);
+      throw Error('Unexpected URL');
+    };
+    assert.equal((await latest({},ctx)).status,401);
+    ctx.auth.currentUser=()=>({id:'owner'});
+    ctx.request.headers.set('origin','https://other.invalid');
+    assert.equal((await latest({},ctx)).status,403);
+    assert.equal(calls.length,0);
+    ctx.request.headers.set('origin','https://demo.site.creght.cn');
+    assert.deepEqual(await (await latest({},ctx)).json(),{issue:'2026346',file,title:'今日东 海平面',published});
+    assert.deepEqual(calls,[root,root+'list_6_2.html',root+file]);
+    heading=name.replace('26346','26345');
+    assert.equal((await latest({},ctx)).status,503);
+  }finally{
+    globalThis.fetch=original;
+    if(owner===undefined)delete process.env.SHUJI_USER_ID;
+    else process.env.SHUJI_USER_ID=owner;
+  }
+});
+
 test('Creght login boundary, scheduled refresh and retry never replace archived numbers',async()=>{
   const savedNow=Date.now,original=globalThis.fetch;
   const now=Date.parse('2026-12-25T13:30:00Z');

@@ -229,8 +229,15 @@ class Page(BaseHTTPRequestHandler):
         if self.path in ('/state','/status'):
             return self.reply(json.dumps(snapshot(self.path=='/state')).encode(),'application/json')
         if self.path=='/app.js':
-            scripts = ('app.js', 'book-entry.js', 'cashbook.js')
+            scripts = ('app.js', 'book-entry.js', 'cashbook.js', 'riddle-seed.js', 'riddles.js')
             return self.reply(b'\n'.join((root / name).read_bytes() for name in scripts),'text/javascript')
+        if self.path=='/riddles':
+            from riddle_source import read_riddles
+            try:
+                rows = read_riddles()
+            except (OSError, ValueError, HTTPException):
+                return self.send_error(503)
+            return self.reply(json.dumps(rows).encode(), 'application/json')
         if self.path=='/draws.json':
             return self.reply(cache.read_bytes(),'application/json')
         if self.path.split('?')[0] not in ('/', '/index.html'):

@@ -35,7 +35,9 @@ const recent=JSON.parse(load('creght/recent.json')).filter(r=>r[0]>base[0][0]);
 if(recent.some((r,i)=>!Array.isArray(r)||r.length!==3||!r.every(v=>typeof v==='string')||
     !/^\d{7}$/.test(r[0])||!/^\d{4}-\d\d-\d\d$/.test(r[1])||!/^\d{3}$/.test(r[2])||
     (i>0&&r[0]>=recent[i-1][0])))throw Error('Invalid recent public results');
-const js=[load('app.js'),load('book-entry.js'),load('cashbook.js')].join('\n')
+const js=['app.js','book-entry.js','cashbook.js','riddle-seed.js','riddles.js'].map(load).join('\n')
+  .replace("const puzzleAPI='/riddles';","const puzzleAPI='/func/handan.puzzles';")
+  .replace("const articleAPI='';","const articleAPI='/func/handan.latest';")
   .replace('const publicDraws=[];',()=>`const publicDraws=${JSON.stringify(recent.concat(base))};`)
   .replaceAll("readJSON('/state')","readJSON('/func/results.state')")
   .replaceAll("readJSON('/status')","readJSON('/func/results.status')")
@@ -46,9 +48,14 @@ if(!process.argv[2]){
   const standalone=app.replace(/<div class="status"><form.*?<\/form><\/div>/,'<div class="status">离线版</div>')
     .replace('<script src="app.js"></script>',()=>'<script data-offline="yes">if(!location.hash)history.replaceState(null,"","#accounts");</script>\n<script data-offline="yes">'+js+'</script>');
   save('offline.html',standalone);
+  save('portable/字谜试算.html',standalone.replace('history.replaceState(null,"","#accounts")','history.replaceState(null,"","#riddles")')
+    .replace('<script data-offline="yes">','<script id="puzzle-feed"></script>\n<script data-offline="yes">'));
+  save('portable/riddle_source.py',load('riddle_source.py'));
+  save('portable/联网更新字谜.cmd','@echo off\r\ncd /d "%~dp0"\r\npython -B riddle_source.py --open\r\nif errorlevel 1 pause\r\n');
 }
 const algorithm=load('worker/draws.mjs').replace(',signal:AbortSignal.timeout(10000)','');
 save('backend/func/results.ts','const BASE_DRAWS='+JSON.stringify(base)+';\n'+algorithm+'\n'+load('creght/handler.js'));
+save('backend/func/handan.ts',['worker/handan.mjs','worker/riddles.mjs','creght/handan.js'].map(load).join('\n').replace(/,signal:AbortSignal.timeout\(\d+\)/g,''));
 save('platform/table/shuji.json',JSON.stringify({
   name:'数迹核对存档',desc:'只由服务端维护，历史开奖与模拟存档分开保存。',
   json_schema:{type:'object',properties:{

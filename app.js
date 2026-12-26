@@ -20,8 +20,11 @@ info:'M21 12a9 9 0 1 1-18 0 9 9 0 1 1 18 0M12 11v5m0-9v.5'
 };
 function icon(name){return `<svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.9" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="${paths[name]}"/></svg>`}
 const title=(i,t)=>`<h2 class="name">${icon(i)}${t}</h2>`;
-const pages=['数据总览','凑9实验室','历史回测','开奖记录','自由连线','斜向凑9','学习对比','民间公式','分歧核对','自动合成','七格法与三向红线回测','算账'],keys=['home','lab','test','history','diagonal','predict','study','methods','audit','combine','pairtest','accounts'];
+const pages=['数据总览','凑9实验室','历史回测','开奖记录','自由连线','斜向凑9','学习对比','民间公式','分歧核对','自动合成','七格法与三向红线回测','算账','邯郸道'],keys=['home','lab','test','history','diagonal','predict','study','methods','audit','combine','pairtest','accounts','handan'];
 const digits=s=>Array.from(s,Number);
+pages.push('字谜试算');
+keys.push('riddles');
+const puzzleAPI='/riddles';
 const sum=s=>digits(s).reduce((a,b)=>a+b,0);
 const span=s=>Math.max(...s)-Math.min(...s);
 const shape=s=>['','豹子','组三','组六'][new Set(s).size];
@@ -72,11 +75,82 @@ function opts(items,val){return items.map(([k,s])=>`<option value="${k}" ${k===v
 const bookRoute=()=>['#accounts','#localbook','#forecast'].includes(globalThis.location?.hash);
 const offlineFile=document.currentScript?.dataset?.offline==='yes';
 const publicDraws=[]; // Populated only in builds with a public draw snapshot.
+const articleAPI=''; // Set by the hosted builds. No network calls in the standalone file.
+const handan=(()=>{
+  const column='https://www.cai8.cn/3d/zmthds/',storage='shuji.handan.v1';
+  const links=[
+    ['2026346','2026-12-26 00:30:43','20261226_1638899.html','今日东 海平面'],
+    ['2026345','2026-12-25 00:30:51','20261225_1638160.html','不动腿'],
+    ['2026344','2026-12-24 00:30:46','20261224_1637449.html','还高寿'],
+    ['2026343','2026-12-23 00:31:00','20261223_1636670.html','封六国 代代传'],
+    ['2026342','2026-12-22 00:31:25','20261222_1635967.html','拐弯处'],
+    ['2026341','2026-12-21 00:30:06','20261221_1635180.html','无人诉 解孤独']
+  ].map(([issue,published,file,title])=>({issue,published,file,title}));
+  const external='target="_blank" rel="noopener noreferrer" referrerpolicy="no-referrer"';
+  const online=articleAPI&&!offlineFile;
+  let pending=false,info='',retryAt=0;
+  function valid(item){
+    if(!item||!['issue','published','file','title'].every(k=>typeof item[k]==='string'))return false;
+    const {issue,published,file,title}=item;
+    return /^20\d{5}$/.test(issue)&&/^\d{4}-\d\d-\d\d \d\d:\d\d:\d\d$/.test(published)&&
+      issue.startsWith(published.slice(0,4))&&/^\d{8}_\d{1,12}\.html$/.test(file)&&
+      file.startsWith(published.slice(0,10).replace(/-/g,''))&&/^[^<>&\x00-\x1f]{1,80}$/.test(title)&&
+      Date.parse(published.replace(' ','T')+'+08:00')<=Date.now()+300000;
+  }
+  function add(item){
+    const i=links.findIndex(p=>p.issue===item.issue);
+    if(i!==-1)links.splice(i,1);
+    links.unshift(item);
+    links.sort((a,b)=>b.issue.localeCompare(a.issue));
+    if(links.length>30)links.length=30;
+  }
+  try{
+    const cached=JSON.parse(localStorage.getItem(storage)||'[]');
+    if(Array.isArray(cached))cached.slice(0,30).filter(valid).forEach(add);
+  }catch{}
+  function view(){
+    const [first,...others]=links;
+    const label=p=>`第 ${p.issue} 期`;
+    return `<section class="hdPage">
+      <div class="top row"><div><h1>邯郸道 · 太湖解释</h1><p class="muted">彩吧网 · 福彩 3D　按北京时间排列</p></div>
+        ${online?`<button class="btn" onclick="handan.check(true)" ${pending?'disabled':''}>${icon('sync')}${pending?'检查中…':'检查更新'}</button>`:''}</div>
+      <a class="hdLead" href="${column+first.file}" ${external}>
+        <div><div class="hdDate"><b>${label(first)}</b>${first.published.slice(0,16)}</div>
+        <h2>${first.title}</h2></div><strong>阅读原文 ↗</strong></a>
+      <div class="hdHint" role="status">${pending?'正在核对彩吧网的最新原文…':info||'点击标题，在新窗口打开彩吧网原文。'}</div>
+      <div class="card"><div class="row"><h2>往期解析</h2><a href="${column}" ${external}>彩吧网栏目 ↗</a></div>
+        ${others.map(p=>`<a class="hdItem" href="${column+p.file}" ${external}>
+          <b>${label(p)}</b><strong>${p.title}</strong><time>${p.published.slice(0,10)}</time><span aria-hidden="true">↗</span></a>`).join('')}
+      </div></section>`;
+  }
+  function paint(){if(location.hash==='#handan')$('main').innerHTML=view()}
+  async function check(manual=false){
+    if(!online||pending||document.hidden&&!manual)return;
+    const now=new Date(Date.now()+8*3600000).toISOString();
+    if(!manual&&(now.slice(11,16)<'00:35'||links[0].published.slice(0,10)>=now.slice(0,10)||Date.now()<retryAt))return;
+    pending=true;paint();
+    retryAt=Date.now()+60*60*1000;
+    try{
+      const article=await readJSON(articleAPI);
+      if(!valid(article)||article.issue<links[0].issue)throw Error('Invalid article');
+      const fresh=article.issue>links[0].issue;
+      add(article);
+      try{localStorage.setItem(storage,JSON.stringify(links))}catch{}
+      info=fresh?'已收录新一期原文。':'已核对彩吧网，暂未发现更新的解析。';
+    }catch(e){
+      if(e.status===402)retryAt=Date.parse(now.slice(0,10)+'T00:35:00+08:00')+86400000;
+      info='暂时无法检查更新。已保存的链接仍可打开，也可以到彩吧网栏目查看。';
+    }finally{pending=false;paint()}
+  }
+  return {view,check};
+})();
 let lastPage=0,snapshot=false,opening=false,loadError='';
 function render(){
   ink.release();
   page=bookRoute()?11:Math.max(0,keys.indexOf(location.hash.slice(1)));
-  $('nav').innerHTML=[0,11,4,7,6,5,1,2,3].map(i=>`<button class="${i===page||i===5&&[8,9,10].includes(page)?'on':''}" onclick="go(${i})">${pages[i]}</button>`).join('');
+  $('nav').innerHTML=[0,11,4,13,12,7,6,5,1,2,3].map(i=>`<button class="${i===page||i===5&&[8,9,10].includes(page)?'on':''}" onclick="go(${i})">${pages[i]}</button>`).join('');
+  if(page===13){riddles.open();return}
+  if(page===12){$('main').innerHTML=handan.view();handan.check();return}
   if(page===11){
     $('main').innerHTML=`<div class="row top adapt"><div><h1>算账</h1><p class="muted">开奖后按期自动核对。账目仅保存在当前浏览器。</p></div>
       <button class="btn" onclick="go(${lastPage})">返回${pages[lastPage]}</button></div>`+cashbook.view(data);
@@ -158,6 +232,8 @@ function updateSyncBar(){
 }
 let nextStatusPoll=0;
 async function pollState(){
+  if(location.hash==='#riddles')return riddles.check();
+  if(location.hash==='#handan')return handan.check();
   if(bookRoute())cashbook.refresh(data);
   if(document.hidden||offlineFile||opening||!data.length||busy||polling||Date.now()<nextStatusPoll)return;
   const due=Date.parse(live?.nextCheck);
@@ -2865,6 +2941,8 @@ function showSnapshot(){
   live={latest:data[0][0],nextCheck:new Date(due).toISOString()};
 }
 async function openPage(){
+  if(location.hash==='#riddles'){render();return}
+  if(location.hash==='#handan'){render();return}
   if(bookRoute()){
     if(!data.length&&publicDraws.length&&!opening){
       showSnapshot();bookSeed=!offlineFile;

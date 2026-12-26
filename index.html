@@ -922,6 +922,91 @@ header nav button{flex:none}
   .bkPage .bkSwitch select{font-size:12px}
   .bkPage .card{padding:12px}
 }
+.hdPage{max-width:920px;margin:0 auto 40px}
+.hdPage h2{font-size:18px;margin:0}
+.hdLead,.hdDate,.hdLead strong{display:flex;align-items:center}
+.hdLead{justify-content:space-between;gap:18px;background:#11584f;color:white;padding:30px 32px;border-radius:18px}
+.hdLead:hover,.hdItem:hover{text-decoration:none}
+.hdLead:hover strong{background:white}
+.hdDate{gap:14px;color:#c3e4dd;font-size:14px;flex-wrap:wrap}
+.hdDate b{padding:4px 10px;border-radius:7px;background:#ffffff1c;color:#ecfffa}
+.hdLead h2{font-size:29px;line-height:1.35;margin-top:16px;overflow-wrap:anywhere}
+.hdLead strong{color:#13574e;background:#def8ee;border-radius:9px;padding:11px 18px;flex:none}
+.hdHint{color:#59726d;font-size:13px;margin:12px 2px 24px}
+.hdPage .card>.row{margin-bottom:15px}
+.hdItem{display:grid;grid-template-columns:134px 1fr auto 20px;gap:16px;align-items:center;border-top:1px solid var(--line);padding:18px 0}
+.hdItem:last-child{padding-bottom:0}
+.hdItem strong{font-size:16px;color:var(--ink);overflow-wrap:anywhere}
+.hdItem:hover strong{color:var(--green);text-decoration:underline}
+.hdItem time{color:#637b78;font-size:13px}
+.hdItem span{font-size:18px;text-align:right}
+@media(max-width:620px){
+  .hdLead{padding:21px;align-items:flex-start;flex-direction:column;border-radius:14px}
+  .hdLead h2{font-size:24px;margin-top:12px}
+  .hdDate{gap:8px;font-size:12px}
+  .hdLead strong{font-size:14px;padding:9px 15px}
+  .hdHint{margin-bottom:16px}
+  .hdItem{grid-template-columns:1fr auto;gap:3px 10px;padding:13px 0}
+  .hdItem b,.hdItem time{font-size:12px}
+  .hdItem time{grid-area:1/2}
+  .hdItem strong{grid-column:1}
+}
+.pzPage{max-width:1080px;margin:0 auto 36px}
+.pzPage h2{font-size:18px;margin:0}
+.pzGrid{display:grid;grid-template-columns:1fr 1.1fr;gap:16px}
+.pzPage textarea{width:100%;min-height:104px;font:600 21px/1.8 "Microsoft YaHei",sans-serif;border:1px solid #c7ddd7;border-radius:12px;padding:13px 16px;color:#155349;background:#f5fbf9;resize:vertical;margin:18px 0 8px;outline-color:var(--green)}
+.pzPage select{max-width:75%}
+.pzPage .muted,.pzNote{font-size:13px;line-height:1.75}
+.pzPage .muted{margin:10px 0 0}
+.pzPage .top .muted{margin-top:4px}
+.pzPage .tools{flex-wrap:wrap}
+.pzPage .card>.tools{margin-top:13px}
+.pzAnswer{display:flex;flex-direction:column;justify-content:space-between}
+.pzCap{font-size:17px;font-weight:bold}
+.pzNumbers{display:grid;grid-template-columns:repeat(5,1fr);gap:8px;margin:16px 0 18px}
+.pzNumbers b{background:#105a50;color:white;border-radius:10px;text-align:center;font:600 clamp(17px,2.1vw,24px)/2.1 "Segoe UI",sans-serif;letter-spacing:1px}
+.pzPositions,.pzMetrics{display:grid;grid-template-columns:repeat(3,1fr);gap:12px}
+.pzPage small{font-size:13px;color:#607e78}
+.pzPositions strong,.pzMetrics b{display:block;font-size:20px;letter-spacing:1px;margin-top:3px}
+.pzNote{border-top:1px solid var(--line);padding-top:12px;margin-top:12px;color:#39786a}
+.pzMetrics{grid-template-columns:repeat(4,1fr);margin:18px 0 12px}
+.pzMetrics>div{background:#f2f8f6;padding:13px 16px;border-radius:11px}
+.pzMetrics i{font:400 13px "Microsoft YaHei",sans-serif;letter-spacing:0}
+.pzPage details{margin-top:16px;border-top:1px solid var(--line);padding-top:13px}
+.pzPage summary{color:var(--green);cursor:pointer}
+.pzTable{margin-top:12px;max-height:330px;overflow:auto}
+.pzTable table{min-width:520px;width:100%;border-collapse:collapse;white-space:nowrap}
+.pzTable td,.pzTable th{padding:8px 6px;text-align:center;border-bottom:1px solid var(--line);font-size:14px}
+.pzBack,.pzLocal{margin-top:16px}
+.pzAdd{display:grid;grid-template-columns:1fr 2fr 1fr auto;align-items:end;gap:12px;margin-top:12px}
+.pzAdd input{display:block;width:100%;min-width:0;margin-top:6px;cursor:text}
+.pzAdd label{min-width:0}
+header .wrap{gap:clamp(12px,2vw,28px)}
+header nav{gap:clamp(10px,1.25vw,18px)}
+@media(max-width:1180px){
+  header .wrap{height:auto;gap:0;flex-wrap:wrap;padding-top:12px}
+  header nav{order:3;width:100%;height:48px;justify-content:space-between;gap:5px}
+}
+@media(max-width:840px){
+  .pzGrid{grid-template-columns:minmax(0,1fr)}
+  .pzPage .top{flex-wrap:wrap}
+  .pzAdd{grid-template-columns:minmax(0,1fr) minmax(0,1fr)}
+}
+@media(max-width:720px){
+  header nav{display:flex;flex-wrap:wrap;justify-content:center;height:auto;gap:0}
+  header nav button{flex:0 0 16.66%;height:36px;font-size:clamp(12px,2.7vw,14px)}
+  .pzMetrics{grid-template-columns:repeat(2,1fr);gap:8px}
+  .pzPage .card{padding:16px}
+  .pzNumbers{gap:5px}
+  .pzPage textarea{font-size:18px;padding:11px}
+  .pzPage .muted,.pzNote{font-size:12px}
+}
+@media(max-width:390px){
+  header nav button{flex-basis:25%;height:32px}
+  .pzPage .card{padding:12px}
+  .pzMetrics>div{padding:10px}
+  .pzNumbers b{font-size:16px;letter-spacing:0}
+}
 </style>
 <header><div class="wrap">
 <div class="brand"><svg width="36" height="36" viewBox="0 0 36 36" fill="none"><rect width="36" height="36" rx="11" fill="#00866b"/><g fill="white"><circle cx="10" cy="11" r="3.2"/><circle cx="26" cy="25" r="3.2"/><path d="M7.7 23.2L23.6 8.7C27 5.6 31 10.5 27.9 13.3L12.1 27.8C8.7 30.8 4.6 26 7.7 23.2"/></g><circle cx="18" cy="18" r="2.1" fill="#00866b"/></svg>数迹<em>福彩 3D</em></div>
