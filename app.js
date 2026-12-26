@@ -96,7 +96,7 @@ function render(){
   <button class="btn primary" onclick="syncDraws()" ${busy?'disabled':''}>${icon('sync')}${busy?'同步中…':'同步开奖'}</button></div></div>`+[home,lab,test,historyPage,diagonal,prediction,study,methodsPage,ledger.audit,combine.show,pairTest.view][page]();
   if(page===9)combine.mount();
   if(page===0)draw();
-  if(page===4){linkPath();focusCell();ink.mount();ledger.mount()}
+  if(page===4){trialEditor.refresh();linkPath();focusCell();ink.mount();ledger.mount()}
   if(page===5){linkPath();focusCell()}
 }
 let live=null,plans=[],polling=false,disconnected=false;
@@ -574,6 +574,7 @@ const ink=(()=>{
     board.addEventListener('lostpointercapture',cancel);
     board.addEventListener('click',e=>{
       if(mode==='calc')return;
+      if(e.target.closest('tfoot'))return;
       e.stopPropagation();
       const td=e.target.closest('tbody td');
       if(e.detail===0&&td&&td.cellIndex>0&&td.cellIndex<=cols.length)tap(td.cellIndex-1,td.parentNode.sectionRowIndex);
@@ -1034,37 +1035,186 @@ function boardForecast(last,lag){
   </section>`;
 }
 
-// Independent complements need not belong to one valid draw. Derive all
-// statistics from one complete three-digit code and historical references.
-function boardTrial(lines,previous,issue,base=previous){
-  const options=lines.slice(0,3).reduce((heads,l)=>
-    heads.flatMap(prefix=>(l?.choices||[]).map(d=>prefix+d)),['']);
-  const code=options.includes(boardState.trial)?boardState.trial:options[0];
-  const pos=boardState.gapPos,place=cols[pos],mode=boardState.gapModes[pos];
-  const isGap=gapCols.includes(boardState.col);
-  const tail=boardState.up&&boardState.col===TAIL_COL;
-  const ruleCol=isGap||tail?boardState.col:5,spanLine=lines[ruleCol];
-  const interval=isGap&&boardState.up&&mode>1?'（'+gapModeName(pos,mode)+'）':'';
-  const prevDigit=Number(base[2][pos]),maxGap=Math.max(prevDigit,9-prevDigit);
-  const unreachable=isGap?spanLine?.choices.filter(d=>d>maxGap):null;
-  const limitNote=unreachable?.length?`${base[0]} 期${place}为 ${prevDigit}，${place}跨度最大为 ${maxGap}，补数 ${unreachable.join('、')} 无法作为实际跨度。`:'';
-  const rule=spanLine?.choices.length
-    ?`灰行按全段${tail?'和尾原值':cols[ruleCol]}${interval}合计 ${spanLine.before}，凑 9 补数为 ${spanLine.choices.join(' 或 ')}。${limitNote}`:'';
-  if(!code)return {row:'',note:`<div class="trialNote">百、十、个位的补数不全，无法试算整号跨度。${rule}</div>`};
-  const values=boardCells(code,previous[2],base[2],pos);
-  const formula=`${Math.max(...code)} − ${Math.min(...code)} = ${values[5]}`;
-  const comparison=j=>{
-    const ref=j===gapCols[pos]?base:previous;
-    return `对比 ${ref[0]} 期 ${ref[2]}，${gapExpr(code,ref[2],gapCols.indexOf(j))}，${cols[j]} ${values[j]}`;
-  };
-  const picker=options.length>1?`<select aria-label="选择试算号码" onchange="changeBoard({trial:this.value},false)">${opts(options.map(s=>[s,s]),code)}</select>`:`<b>${code}</b>`;
-  const row=`<tr class="trialRow" data-code="${code}" aria-label="第 ${issue} 期整号试算">
-    <td title="第 ${issue} 期 · 按前三列试算">${issue.slice(-3)} 期试算</td>
-    ${values.map((v,j)=>`<td class="${j===5?'trialSpan':j===gapCols[0]?'trialHundred':j===gapCols[1]?'trialTen':j===gapCols[2]?'trialUnit':''}${j===(tail?TAIL_COL:gapCols[pos])?' trialActive':''}" title="${code} · ${gapCols.includes(j)?comparison(j):cols[j]+' '+(j===5?formula:v)}"><span>${v}</span></td>`).join('')}${tail?tailCalcCell(sum(previous[2])%10,values[TAIL_COL]):gapCell(code,base[2],pos)}</tr>`;
-  const derived=tail?`<div>和值 <b>${sum(code)}</b>　和尾 <b>${values[TAIL_COL]}</b></div>`:`<div>${place}跨度（对比 ${base[0].slice(-3)} 期） <b>|${code[pos]} − ${prevDigit}| = ${values[gapCols[pos]]}</b></div>`;
-  const note=`<div class="trialNote"><div>试算 ${picker}　整号跨度 <b>${formula}</b></div>${derived}<span>${rule}</span></div>`;
-  return {row,note};
+// A column complement is a suggestion. Only an explicit choice constrains
+// the reverse lookup, since e.g. 131 and a span of 9 cannot both be true.
+function solveTrial({choices,previous,base,pos},pins,picked){
+  const filters=Array.from(pins).filter(([j])=>j>=3);
+  const fields=choices.slice(0,3).map((list,j)=>
+    pins.has(j)?pins.get(j):!filters.length&&list.length===1?list[0]:null);
+  const cellsFor=s=>boardCells(s,previous[2],base[2],pos);
+  let matches=[];
+  if(filters.length){
+    matches=numbers.filter(s=>{
+      if(!fields.every((v,j)=>v==null||v===+s[j]))return false;
+      const values=cellsFor(s);
+      return filters.every(([j,v])=>values[j]===v);
+    });
+  }else{
+    // An erased or unavailable digit stays empty until the user fills it.
+    matches=fields.reduce((heads,v,j)=>{
+      const options=v!=null?[v]:pins.has(j)?[]:choices[j];
+      return heads.flatMap(head=>options.map(d=>head+d));
+    },['']);
+  }
+  const code=matches.length===1?matches[0]:matches.includes(picked)?picked:'';
+  return {fields,matches,code,values:code?cellsFor(code):null,filtered:filters.length>0};
 }
+
+const trialEditor=(()=>{
+  let context,key,picked='',expanded=-1,onlyChoices=false;
+  const pins=new Map();
+  function view(lines,previous,issue,base=previous){
+    const b=boardState,pos=b.gapPos,mode=b.gapModes[pos];
+    const isGap=gapCols.includes(b.col),tail=b.up&&b.col===TAIL_COL;
+    const ruleCol=isGap||tail?b.col:SPAN_COL,line=lines[ruleCol];
+    const interval=isGap&&b.up&&mode>1?'（'+gapModeName(pos,mode)+'）':'';
+    const prevDigit=Number(base[2][pos]),maxGap=Math.max(prevDigit,9-prevDigit);
+    const unreachable=isGap?line?.choices.filter(d=>d>maxGap):null;
+    const limitNote=unreachable?.length?`${base[0]} 期${cols[pos]}为 ${prevDigit}，${cols[pos]}跨度最大为 ${maxGap}，补数 ${unreachable.join('、')} 无法作为实际跨度。`:'';
+    const rule=line?.choices.length
+      ?`灰行按全段${tail?'和尾原值':cols[ruleCol]}${interval}合计 ${line.before}，凑 9 补数为 ${line.choices.join(' 或 ')}。${limitNote}`:'';
+    const choices=lines.map(l=>l?.choices||[]);
+    const nextKey=JSON.stringify([issue,previous,base,b.start,b.dir,b.size,b.up,b.target,choices]);
+    if(nextKey!==key){
+      pins.clear();picked='';expanded=-1;key=nextKey;
+    }
+    context={choices,previous,base,pos,tail};
+    const row=`<tr class="trialRow" aria-label="第 ${issue} 期整号试算">
+      <td title="第 ${issue} 期 · 可改百、十、个位">${issue.slice(-3)} 期试算</td>
+      ${cols.map((name,j)=>{
+        if(j<3)return `<td><input class="trialDigit" aria-label="试算${name}" type="text" inputmode="numeric" maxlength="1" autocomplete="off" placeholder="?"
+          onfocus="this.select()" onclick="this.select()" oninput="trialEditor.type(this,${j},event)" onpaste="trialEditor.paste(event,${j})" onkeydown="trialEditor.keydown(event,${j})"></td>`;
+        const cls=j===SPAN_COL?'trialSpan':gapCols.includes(j)?['trialHundred','trialTen','trialUnit'][gapCols.indexOf(j)]:'';
+        return `<td class="${cls}${j===(tail?TAIL_COL:gapCols[pos])?' trialActive':''}"><button type="button" onclick="trialEditor.open(${j})"><span></span></button></td>`;
+      }).join('')}<td class="gapMath"></td></tr>`;
+    const note=`<div class="trialNote">
+      <div class="trialBar"><div id="trialResult" role="status"></div>
+        <div class="trialActions"><button type="button" onclick="trialEditor.focus(0)">改号码</button>
+        <button type="button" onclick="trialEditor.reset(true)">清空</button><button type="button" onclick="trialEditor.reset(false)">重置</button></div>
+      </div>
+      <div id="trialChoices"></div>
+      <small>黄行前三格可直接输入。点候选数字或黄行其他格筛选号码，再点已选数字可取消。</small>
+      ${rule?`<small>${rule}</small>`:''}
+    </div>`;
+    return {row,note};
+  }
+
+  function buttons(){
+    const groups=context.choices.map((list,j)=>{
+      const value=pins.get(j),open=expanded===j;
+      if(!open&&list.length<2&&!(j>=3&&value!=null))return '';
+      const options=open&&!onlyChoices?possible[j]:list.length>1?list:[value];
+      const digits=[...new Set(value!=null&&j>=3?[...options,value]:options)];
+      return `<div class="trialGroup${open?' expanded':''}" role="group" aria-label="${cols[j]}可选数字">
+        <b>${cols[j]}</b>${digits.map(d=>`<button type="button" id="trial-${j}-${d}" aria-label="${cols[j]}选 ${d}" aria-pressed="${value===d}" class="${list.includes(d)?'suggested':''}" onclick="trialEditor.choose(${j},${d})">${d}</button>`).join('')}
+        ${open?`${onlyChoices?`<button type="button" class="link" onclick="trialEditor.open(${j})">其他数字</button>`:''}
+          <button type="button" class="link" onclick="selectCell(${boardState.last-1},${j})">查看路径</button>
+          <button type="button" class="link" onclick="trialEditor.open(-1)">收起</button>`:''}
+      </div>`;
+    });
+    $('trialChoices').innerHTML=groups.join('');
+  }
+
+  // Keep the table, keyboard focus, scroll offsets and drawing overlay intact.
+  function refresh(){
+    const row=document.querySelector('#gridScroll .trialRow');
+    if(!row)return;
+    const {previous,base,pos,tail}=context;
+    const {fields,matches,code,values,filtered}=solveTrial(context,pins,picked);
+    row.dataset.code=code;
+    const formula=code?`${Math.max(...code)} − ${Math.min(...code)} = ${values[SPAN_COL]}`:'';
+    for(let j=0;j<cols.length;j++){
+      const cell=row.cells[j+1],pinned=pins.get(j)!=null;
+      cell.classList.toggle('trialPinned',pinned);
+      if(j<3){
+        const input=cell.firstElementChild;
+        input.value=code?code[j]:fields[j]??'';
+        continue;
+      }
+      const button=cell.firstElementChild,v=values?.[j]??pins.get(j)??'–';
+      const ref=j===gapCols[pos]?base:previous;
+      const detail=code&&gapCols.includes(j)?`对比 ${ref[0]} 期 ${ref[2]}，${gapExpr(code,ref[2],gapCols.indexOf(j))}，`:'';
+      cell.title=`${detail}${cols[j]} ${j===SPAN_COL&&formula?formula:v} · 点击选择条件`;
+      button.setAttribute('aria-label',cell.title);
+      button.setAttribute('aria-expanded',String(j===expanded));
+      button.firstElementChild.textContent=v;
+    }
+    const older=sum(previous[2])%10;
+    row.cells[cols.length+1].textContent=!code?'–':tail?
+      `|${older} − ${values[TAIL_COL]}| = ${Math.abs(older-values[TAIL_COL])}`:gapExpr(code,base[2],pos);
+    const picker=matches.length>1?`<select aria-label="选择试算号码" onchange="trialEditor.pick(this.value)">
+      ${opts([['',`${matches.length} 组 · 请选择`],...matches.map(s=>[s,s])],code)}</select>`:'';
+    let result=code?`试算 ${picker||`<b>${code}</b>`}　和值 <b>${sum(code)}</b>　<span>整号跨度 <b>${formula}</b></span>`
+      :picker?`试算 ${picker}`:filtered?'<strong>没有符合条件的号码，请取消或更改已选数字。</strong>':'请填入黄行缺少的数字';
+    if(code)result+=tail?`　和尾 <b>${values[TAIL_COL]}</b>`:
+      `　${cols[pos]}跨度（对比 ${base[0].slice(-3)} 期）<b>|${code[pos]} − ${base[2][pos]}| = ${values[gapCols[pos]]}</b>`;
+    $('trialResult').innerHTML=result;
+    buttons();
+  }
+
+  function focus(j){
+    const input=document.querySelectorAll('#gridScroll .trialDigit')[j];
+    if(!input)return;
+    const box=$('gridScroll');
+    box.scrollLeft=0;
+    input.focus();input.select();
+  }
+  function enter(j,value){
+    if(picked){
+      // Editing one digit of a deliberately chosen code keeps the other two.
+      digits(picked).forEach((v,k)=>pins.set(k,v));
+    }
+    picked='';
+    pins.set(j,value);
+    refresh();
+    if(value!=null&&j<2)focus(j+1);
+  }
+  function type(input,j,event){
+    if(event.isComposing)return;
+    const s=input.value.normalize('NFKC');
+    if(!s||/^\d$/.test(s))enter(j,s===''?null:+s);
+    else{refresh();input.select()}
+  }
+  function paste(event,j){
+    event.preventDefault();
+    const s=event.clipboardData.getData('text').normalize('NFKC').trim();
+    if(/^\d$/.test(s))return enter(j,+s);
+    if(!/^\d{3}$/.test(s))return toast('请粘贴一位数字或完整的三位号码。');
+    picked='';digits(s).forEach((v,k)=>pins.set(k,v));refresh();focus(2);
+  }
+  function keydown(event,j){
+    if(event.key==='Backspace'&&!event.target.value&&j>0){
+      event.preventDefault();focus(j-1);enter(j-1,null);
+    }else if(event.key==='Enter'&&j<2){
+      event.preventDefault();focus(j+1);
+    }
+  }
+  function choose(j,d){
+    if(!possible[j].includes(d))return;
+    if(pins.get(j)===d)pins.delete(j);
+    else pins.set(j,d);
+    picked='';refresh();
+    $('trial-'+j+'-'+d)?.focus({preventScroll:true});
+  }
+  function open(j,suggested=false){
+    expanded=expanded===j&&onlyChoices===suggested?-1:j;
+    onlyChoices=suggested;
+    refresh();
+    if(expanded>=0){
+      const group=$('trialChoices').querySelector('.expanded');
+      group.scrollIntoView({block:'nearest'});
+      group.querySelector('button').focus({preventScroll:true});
+    }
+  }
+  function reset(empty){
+    pins.clear();expanded=-1;picked='';
+    if(empty)for(let j=0;j<3;j++)pins.set(j,null);
+    refresh();
+    if(empty)focus(0);
+  }
+  return {view,refresh,focus,type,paste,keydown,choose,open,reset,
+    pick(s){picked=s;refresh();$('trialResult').querySelector('select')?.focus({preventScroll:true})}};
+})();
 
 
 // Right-hand tables from 电子表 P6:W43. The workbook stores the records
@@ -1752,7 +1902,7 @@ function diagonal(){
     }
     complements[col]=used?{before,choices:possible[col].filter(d=>valid(before+d))}:null;
   }
-  const trial=slope?{row:'',note:''}:boardTrial(complements,data[last],data[future]?.[0]||upcoming,data[future+lag]);
+  const trial=slope?{row:'',note:''}:trialEditor.view(complements,data[last],data[future]?.[0]||upcoming,data[future+lag]);
   const points=new Map(route?.path.map(p=>[p.row,p.c]));
   const paths=[],rows=[];
   for(let i=first;i>=future;i--){
@@ -1793,7 +1943,10 @@ function diagonal(){
       const hint=next?`第 ${data[i]?.[0]||upcoming} 期 · ${name}补数 ${v}${r?' · 此前合计 '+r.before:''}`:up?`${label(i)} · ${name} ${v}${detail}${up.totals[i]?.[j]!=null?' · 向上累计 '+up.totals[i][j]:''}`:`${label(i)} · ${name} ${v}${detail}${totals[i]?.[j]!=null?' · 纵向累计 '+totals[i][j]:v==='–'?(detail?'':' · 缺少上一期'):' · 累计起点之前'}`;
       const unused=paired&&j===col&&!next&&!up.sampled(i);
       const desc=unused?label(i)+(mate?' · 已与 '+data[i-1][0]+' 期配对':' · 未参与配对')+'，点此改为起点':hint+(skip?' · 本次跳过':'');
-      return `<td><button type="button" class="${cls}" title="${desc}" aria-label="${desc}" onclick="selectCell(${i},${j})"><span>${unused?'–':v}</span></button></td>`;
+      const choose=next&&r?.choices.length>1;
+      const action=choose?`trialEditor.open(${j},true)`:`selectCell(${i},${j})`;
+      const tip=desc+(choose?' · 点击选数':'');
+      return `<td><button type="button" class="${cls}${choose?' trialMulti':''}" title="${tip}" aria-label="${tip}" onclick="${action}"><span>${unused?'–':v}</span></button></td>`;
     }).join('')}${mathCell}</tr>`);
   }
   const hits=paths.filter(r=>r.hit).length;
@@ -1824,11 +1977,11 @@ function diagonal(){
     ${up?.strip||''}
     ${ink.bar()}
     <div class="board ${trial.row?'hasTrial':''}" id="gridScroll"><div class="inkSheet"><table><thead><tr><th>期号</th>${cols.map((name,j)=>`<th style="${j===col?'background:#116150;color:white':''}">${gapCols.includes(j)?`<span title="本期与${j===gapCols[pos]&&lag>1?"往前第 "+lag+" 期":"上期"}的${name.slice(0,2)}数字相减，取绝对值">${name.slice(0,2)}<wbr>跨度</span>`:name}</th>`).join('')}${up?.tail?'<th class="gapMath" title="所选和尾算法的差值">和尾差值</th>':`<th class="gapMath" title="本期${place}减${lag>1?"往前第 "+lag+" 期":"上期"}${place}">${place}相减</th>`}</tr></thead><tbody>${rows.join('')}</tbody>${trial.row?`<tfoot>${trial.row}</tfoot>`:''}</table><svg id="inkLayer" preserveAspectRatio="none" aria-hidden="true"></svg></div></div>
-    ${up?.tail?'':gapComparison(up?.from??Math.max(last,end),pos,lag)}
     ${trial.note}
+    ${up?.tail?'':gapComparison(up?.from??Math.max(last,end),pos,lag)}
     <div class="caption keyColors">${slope?'<span class="slopeKey">和尾右下斜线</span>':'<span class="tag">选中路径</span>'}${up?'':'<span class="signal">符合条件的终点</span>'}${b.redMode===2?'':'<span class="redmark">自动红线</span>'}<span class="penMark">手画红线</span></div>
     ${first===data.length-1?'<p class="note">缺少对比期的格子显示「–」，不计入累计。</p>':''}
-    <p class="note boardExplain">${slope?'从左上往右下，每期移一格，经过第 5 格和尾，到下一期第 6 格跨度。点和尾可以切换期号。历史格保留实际开奖数据，补数单独显示。':up?`红线从选中期向上查。灰色行按第 ${data[start][0]} 至 ${data[last][0]} 期逐列累计，分别求凑成 9 的正倍数所需的补数。${gapHelp}`:`${dir===-1?rightRule+'连线长度含终点。':dir===1?'每往下一期，向右走一列。':'从第 '+data[start][0]+' 期向下累加。'}灰色行逐列求使总和${cond}的补数。`}“–”表示越界或无解。${trial.row?'黄色行只取百、十、个位组成号码，再计算和值、跨度等各项。':''}${last?'当前为历史试算，顶部 5 组对应最新待开奖期。':'试算仅供核对，开奖核对以首页存档为准。'}</p>
+    <p class="note boardExplain">${slope?'从左上往右下，每期移一格，经过第 5 格和尾，到下一期第 6 格跨度。点和尾可以切换期号。历史格保留实际开奖数据，补数单独显示。':up?`红线从选中期向上查。灰色行按第 ${data[start][0]} 至 ${data[last][0]} 期逐列累计，分别求凑成 9 的正倍数所需的补数。${gapHelp}`:`${dir===-1?rightRule+'连线长度含终点。':dir===1?'每往下一期，向右走一列。':'从第 '+data[start][0]+' 期向下累加。'}灰色行逐列求使总和${cond}的补数。`}“–”表示越界或无解。${trial.row?'黄行可改百、十、个位。按其他列筛选时，只使用手填和点选的条件，按原公式核对每个号码。':''}${last?'当前为历史试算，顶部 5 组对应最新待开奖期。':'试算仅供核对，开奖核对以首页存档为准。'}</p>
     <div class="sep"></div>
     ${up?'':`<div class="row adapt"><h3>红线累计起点</h3>${photo?'<small>手写表固定从 2026315 期开始</small>':`<select aria-label="累计起点" onchange="changeBoard({start:this.value})">${opts(data.slice(last+1).map(([id])=>[id,id+' 期']),data[start][0])}</select>`}</div>`}
     <p class="note" style="margin-top:9px">百位、十位、个位跨度取两期对应位数字之差的绝对值。上方推算号把前三个跨度依次填入个、十、百位。跨度取同一期最大数字减最小数字。和十、和个是两位和值的十位和个位。首尾差取百位与个位之差的绝对值。数根将和值各位反复相加到一位。差百、差十、差个用本期各位减去上期个位，负数加 10。</p>
