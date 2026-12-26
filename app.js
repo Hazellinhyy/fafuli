@@ -1035,33 +1035,20 @@ function boardForecast(last,lag){
   </section>`;
 }
 
-// A column complement is a suggestion. Only an explicit choice constrains
-// the reverse lookup, since e.g. 131 and a span of 9 cannot both be true.
-function solveTrial({choices,previous,base,pos},pins,picked){
-  const filters=Array.from(pins).filter(([j])=>j>=3);
-  const fields=choices.slice(0,3).map((list,j)=>
-    pins.has(j)?pins.get(j):!filters.length&&list.length===1?list[0]:null);
-  const cellsFor=s=>boardCells(s,previous[2],base[2],pos);
-  let matches=[];
-  if(filters.length){
-    matches=numbers.filter(s=>{
-      if(!fields.every((v,j)=>v==null||v===+s[j]))return false;
-      const values=cellsFor(s);
-      return filters.every(([j,v])=>values[j]===v);
-    });
-  }else{
-    // An erased or unavailable digit stays empty until the user fills it.
-    matches=fields.reduce((heads,v,j)=>{
-      const options=v!=null?[v]:pins.has(j)?[]:choices[j];
-      return heads.flatMap(head=>options.map(d=>head+d));
-    },['']);
-  }
-  const code=matches.length===1?matches[0]:matches.includes(picked)?picked:'';
-  return {fields,matches,code,values:code?cellsFor(code):null,filtered:filters.length>0};
+// Column complements are independent. Only the first three digits determine
+// the code. Keep its formula values separate from the selected complements.
+function solveTrial({choices,previous,base,pos},pins){
+  const fixed=choices.map(list=>list.length===1?list[0]:null);
+  const fields=fixed.slice(0,3).map((v,j)=>pins.has(j)?pins.get(j):v);
+  const code=fields.every(v=>v!=null)?fields.join(''):'';
+  const values=code?boardCells(code,previous[2],base[2],pos):null;
+  const shown=cols.map((_,j)=>j<3?fields[j]:pins.get(j)??values?.[j]??fixed[j]);
+  const pending=choices.flatMap((list,j)=>list.length>1&&pins.get(j)==null?[j]:[]);
+  return {code,values,shown,pending};
 }
 
 const trialEditor=(()=>{
-  let context,key,picked='',expanded=-1,onlyChoices=false;
+  let context,key,expanded=-1,onlyChoices=false;
   const pins=new Map();
   function view(lines,previous,issue,base=previous){
     const b=boardState,pos=b.gapPos,mode=b.gapModes[pos];
@@ -1076,9 +1063,9 @@ const trialEditor=(()=>{
     const choices=lines.map(l=>l?.choices||[]);
     const nextKey=JSON.stringify([issue,previous,base,b.start,b.dir,b.size,b.up,b.target,choices]);
     if(nextKey!==key){
-      pins.clear();picked='';expanded=-1;key=nextKey;
+      pins.clear();expanded=-1;key=nextKey;
     }
-    context={choices,previous,base,pos,tail};
+    context={choices,lines,previous,base,pos,tail};
     const row=`<tr class="trialRow" aria-label="第 ${issue} 期整号试算">
       <td title="第 ${issue} 期 · 可改百、十、个位">${issue.slice(-3)} 期试算</td>
       ${cols.map((name,j)=>{
@@ -1093,7 +1080,8 @@ const trialEditor=(()=>{
         <button type="button" onclick="trialEditor.reset(true)">清空</button><button type="button" onclick="trialEditor.reset(false)">重置</button></div>
       </div>
       <div id="trialChoices"></div>
-      <small>黄行前三格可直接输入。点候选数字或黄行其他格筛选号码，再点已选数字可取消。</small>
+      <div id="trialTotals" role="status"></div>
+      <small>只需选有多个补数的列。绿色数字是你的选择，再点可取消。改黄行前三格可重算整号。</small>
       ${rule?`<small>${rule}</small>`:''}
     </div>`;
     return {row,note};
@@ -1120,7 +1108,7 @@ const trialEditor=(()=>{
     const row=document.querySelector('#gridScroll .trialRow');
     if(!row)return;
     const {previous,base,pos,tail}=context;
-    const {fields,matches,code,values,filtered}=solveTrial(context,pins,picked);
+    const {shown,code,values,pending}=solveTrial(context,pins);
     row.dataset.code=code;
     const formula=code?`${Math.max(...code)} − ${Math.min(...code)} = ${values[SPAN_COL]}`:'';
     for(let j=0;j<cols.length;j++){
@@ -1128,13 +1116,15 @@ const trialEditor=(()=>{
       cell.classList.toggle('trialPinned',pinned);
       if(j<3){
         const input=cell.firstElementChild;
-        input.value=code?code[j]:fields[j]??'';
+        input.value=shown[j]??'';
         continue;
       }
-      const button=cell.firstElementChild,v=values?.[j]??pins.get(j)??'–';
+      const button=cell.firstElementChild,v=shown[j]??'–';
       const ref=j===gapCols[pos]?base:previous;
       const detail=code&&gapCols.includes(j)?`对比 ${ref[0]} 期 ${ref[2]}，${gapExpr(code,ref[2],gapCols.indexOf(j))}，`:'';
-      cell.title=`${detail}${cols[j]} ${j===SPAN_COL&&formula?formula:v} · 点击选择条件`;
+      const actual=j===SPAN_COL&&formula?formula:values?.[j];
+      cell.title=pinned?`${cols[j]}自选补数 ${v}${code?' · '+code+' 的'+cols[j]+' '+actual:''}`:
+        `${detail}${cols[j]} ${actual??v} · 点击选数`;
       button.title=cell.title;
       button.setAttribute('aria-label',cell.title);
       button.setAttribute('aria-expanded',String(j===expanded));
@@ -1143,13 +1133,20 @@ const trialEditor=(()=>{
     const older=sum(previous[2])%10;
     row.cells[cols.length+1].textContent=!code?'–':tail?
       `|${older} − ${values[TAIL_COL]}| = ${Math.abs(older-values[TAIL_COL])}`:gapExpr(code,base[2],pos);
-    const picker=matches.length>1?`<select aria-label="选择试算号码" onchange="trialEditor.pick(this.value)">
-      ${opts([['',`${matches.length} 组 · 请选择`],...matches.map(s=>[s,s])],code)}</select>`:'';
-    let result=code?`试算 ${picker||`<b>${code}</b>`}　和值 <b>${sum(code)}</b>　<span>整号跨度 <b>${formula}</b></span>`
-      :picker?`试算 ${picker}`:filtered?'<strong>没有符合条件的号码，请取消或更改已选数字。</strong>':'请填入黄行缺少的数字';
+    let result=code?`号码 <b>${code}</b>　和值 <b>${sum(code)}</b>　<span>整号跨度 <b>${formula}</b></span>`
+      :'请选或填写'+cols.slice(0,3).filter((_,j)=>shown[j]==null).join('、');
     if(code)result+=tail?`　和尾 <b>${values[TAIL_COL]}</b>`:
       `　${cols[pos]}跨度（对比 ${base[0].slice(-3)} 期）<b>|${code[pos]} − ${base[2][pos]}| = ${values[gapCols[pos]]}</b>`;
     $('trialResult').innerHTML=result;
+    const totals=context.lines.map((line,j)=>{
+      const d=pins.get(j);
+      if(d==null||(!line&&j<3))return '';
+      const equation=line?.before!=null?`${line.before} + ${d} = ${line.before+d}`:d;
+      return `<span>${cols[j]} <b>${equation}</b></span>`;
+    }).join('');
+    const status=pending.length?'待选　'+pending.map(j=>cols[j]).join('、'):
+      context.choices.some(list=>list.length>1)?'补数已选齐':'';
+    $('trialTotals').innerHTML=(status?`<strong>${status}</strong>`:'')+totals;
     buttons();
   }
 
@@ -1161,11 +1158,6 @@ const trialEditor=(()=>{
     input.focus();input.select();
   }
   function enter(j,value){
-    if(picked){
-      // Editing one digit of a deliberately chosen code keeps the other two.
-      digits(picked).forEach((v,k)=>pins.set(k,v));
-    }
-    picked='';
     pins.set(j,value);
     refresh();
     if(value!=null&&j<2)focus(j+1);
@@ -1181,7 +1173,7 @@ const trialEditor=(()=>{
     const s=event.clipboardData.getData('text').normalize('NFKC').trim();
     if(/^\d$/.test(s))return enter(j,+s);
     if(!/^\d{3}$/.test(s))return toast('请粘贴一位数字或完整的三位号码。');
-    picked='';digits(s).forEach((v,k)=>pins.set(k,v));refresh();focus(2);
+    digits(s).forEach((v,k)=>pins.set(k,v));refresh();focus(2);
   }
   function keydown(event,j){
     if(event.key==='Backspace'&&!event.target.value&&j>0){
@@ -1194,7 +1186,15 @@ const trialEditor=(()=>{
     if(!possible[j].includes(d))return;
     if(pins.get(j)===d)pins.delete(j);
     else pins.set(j,d);
-    picked='';refresh();
+    refresh();
+    // On a narrow screen the last gap columns may be visible initially.
+    // Reveal the changed cell without moving the page or hiding it under the issue.
+    const grid=$('gridScroll'),cells=grid.querySelector('.trialRow').cells;
+    const box=grid.getBoundingClientRect(),cell=cells[j+1].getBoundingClientRect();
+    const left=cells[0].getBoundingClientRect().right;
+    if(cell.left<left||cell.right>box.right){
+      grid.scrollLeft+=cell.right-box.right+2;
+    }
     $('trial-'+j+'-'+d)?.focus({preventScroll:true});
   }
   function open(j,suggested=false){
@@ -1208,13 +1208,12 @@ const trialEditor=(()=>{
     }
   }
   function reset(empty){
-    pins.clear();expanded=-1;picked='';
+    pins.clear();expanded=-1;
     if(empty)for(let j=0;j<3;j++)pins.set(j,null);
     refresh();
     if(empty)focus(0);
   }
-  return {view,refresh,focus,type,paste,keydown,choose,open,reset,
-    pick(s){picked=s;refresh();$('trialResult').querySelector('select')?.focus({preventScroll:true})}};
+  return {view,refresh,focus,type,paste,keydown,choose,open,reset};
 })();
 
 
@@ -1982,7 +1981,7 @@ function diagonal(){
     ${up?.tail?'':gapComparison(up?.from??Math.max(last,end),pos,lag)}
     <div class="caption keyColors">${slope?'<span class="slopeKey">和尾右下斜线</span>':'<span class="tag">选中路径</span>'}${up?'':'<span class="signal">符合条件的终点</span>'}${b.redMode===2?'':'<span class="redmark">自动红线</span>'}<span class="penMark">手画红线</span></div>
     ${first===data.length-1?'<p class="note">缺少对比期的格子显示「–」，不计入累计。</p>':''}
-    <p class="note boardExplain">${slope?'从左上往右下，每期移一格，经过第 5 格和尾，到下一期第 6 格跨度。点和尾可以切换期号。历史格保留实际开奖数据，补数单独显示。':up?`红线从选中期向上查。灰色行按第 ${data[start][0]} 至 ${data[last][0]} 期逐列累计，分别求凑成 9 的正倍数所需的补数。${gapHelp}`:`${dir===-1?rightRule+'连线长度含终点。':dir===1?'每往下一期，向右走一列。':'从第 '+data[start][0]+' 期向下累加。'}灰色行逐列求使总和${cond}的补数。`}“–”表示越界或无解。${trial.row?'黄行可改百、十、个位。按其他列筛选时，只使用手填和点选的条件，按原公式核对每个号码。':''}${last?'当前为历史试算，顶部 5 组对应最新待开奖期。':'试算仅供核对，开奖核对以首页存档为准。'}</p>
+    <p class="note boardExplain">${slope?'从左上往右下，每期移一格，经过第 5 格和尾，到下一期第 6 格跨度。点和尾可以切换期号。历史格保留实际开奖数据，补数单独显示。':up?`红线从选中期向上查。灰色行按第 ${data[start][0]} 至 ${data[last][0]} 期逐列累计，分别求凑成 9 的正倍数所需的补数。${gapHelp}`:`${dir===-1?rightRule+'连线长度含终点。':dir===1?'每往下一期，向右走一列。':'从第 '+data[start][0]+' 期向下累加。'}灰色行逐列求使总和${cond}的补数。`}“–”表示越界或无解。${trial.row?'绿格显示手填或自选的数字。各列单独补数，整号算式只用百、十、个位计算。':''}${last?'当前为历史试算，顶部 5 组对应最新待开奖期。':'试算仅供核对，开奖核对以首页存档为准。'}</p>
     <div class="sep"></div>
     ${up?'':`<div class="row adapt"><h3>红线累计起点</h3>${photo?'<small>手写表固定从 2026315 期开始</small>':`<select aria-label="累计起点" onchange="changeBoard({start:this.value})">${opts(data.slice(last+1).map(([id])=>[id,id+' 期']),data[start][0])}</select>`}</div>`}
     <p class="note" style="margin-top:9px">百位、十位、个位跨度取两期对应位数字之差的绝对值。上方推算号把前三个跨度依次填入个、十、百位。跨度取同一期最大数字减最小数字。和十、和个是两位和值的十位和个位。首尾差取百位与个位之差的绝对值。数根将和值各位反复相加到一位。差百、差十、差个用本期各位减去上期个位，负数加 10。</p>
