@@ -68,10 +68,19 @@ function tabs(names,selected,key){
   return `<div class="tabs">${names.map((v,i)=>`<button class="${selected===i?'on':''}" onclick="${key}=${i};render()">${v}</button>`).join('')}</div>`
 }
 function opts(items,val){return items.map(([k,s])=>`<option value="${k}" ${k===val?'selected':''}>${s}</option>`).join('')}
+const bookOnly=document.currentScript?.dataset?.accountView==='yes';
 function render(){
+  if(bookOnly){
+    page=location.hash==='#forecast'?12:11;
+    $('nav').innerHTML='<a href="/">返回数据总览</a>';
+    $('main').innerHTML=`<div class="row top"><div><h1>${pages[page]}</h1><p class="muted">${page===11?'只统计手填的实际投入和到账奖金。':'仅按手填金额和次数测算。'}</p></div>${cashbook.tabs()}</div>`+
+      (page===11?cashbook.view():cashbook.forecast());
+    if(page===11)cashbook.mount();else cashbook.calculate();
+    return;
+  }
   if(!data.length)return;
   ink.release();
-  page=Math.max(0,keys.indexOf(location.hash.slice(1)));
+  page=location.hash==='#localbook'?11:Math.max(0,keys.indexOf(location.hash.slice(1)));
   $('nav').innerHTML=[0,11,7,6,5,1,2,3].map(i=>`<button class="${i===page||i===5&&[4,8,9,10].includes(page)||i===11&&page===12?'on':''}" onclick="go(${i})">${pages[i]}</button>`).join('');
   const date=data[0][1],range=`${data[count-1][1]} 至 ${date}　·　共 ${count} 期`;
   const subtitles=[range,'按参考期计算下一期的筛选条件，可自由叠加或排除。',range,'已保存 '+data.length+' 期　·　截至 '+date,'按期号找数字、画红线，也可以点选终点查看凑 9 算式。'];
@@ -135,8 +144,12 @@ async function loadState(){
 function updateSyncBar(){
   if($('syncBar'))$('syncBar').innerHTML=syncBar();
 }
+let nextStatusPoll=0;
 async function pollState(){
-  if(document.hidden||busy||polling)return;
+  if(document.hidden||busy||polling||page>=11||Date.now()<nextStatusPoll)return;
+  const due=Date.parse(live?.nextCheck);
+  if(Number.isFinite(due)&&due>Date.now())return;
+  nextStatusPoll=Date.now()+300000;
   polling=true;
   try{
     const status=await readJSON('/status');
@@ -2811,8 +2824,13 @@ const pairTest=(()=>{
     filter(k){filter=k;offset=0;$('ptList').innerHTML=table(rows())},
     flip(n){offset+=n;$('ptList').innerHTML=table(rows())}};
 })();
-window.addEventListener('hashchange',()=>{render();window.scrollTo(0,0)});
+window.addEventListener('hashchange',()=>{
+  if(bookOnly&&!['#accounts','#localbook','#forecast'].includes(location.hash))return location.reload();
+  render();window.scrollTo(0,0);
+});
 window.addEventListener('resize',draw);
+if(bookOnly)Promise.resolve().then(render);
+else{
 loadState().then(()=>{
   const query=new URLSearchParams(location.search);
   if(location.hash==='#diagonal'&&(query.has('hewei')||query.has('right')))boardState.col=TAIL_COL;
@@ -2824,8 +2842,9 @@ loadState().then(()=>{
     else if(page===4&&boardState.col===TAIL_COL&&query.has('line'))locateSlope();
   }
 }).catch(e=>{console.error(e);$('main').innerHTML='<p class="top">数据暂时无法加载，请稍后刷新页面。</p>'});
-window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 setInterval(pollState,30000);
 document.addEventListener('visibilitychange',pollState);
 window.addEventListener('focus',pollState);
+}
+window.addEventListener('pageshow',e=>{if(e.persisted)location.reload()});
 

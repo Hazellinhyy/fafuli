@@ -2,7 +2,8 @@
 // keep a separate device ledger. Never silently switch stores on a failed save.
 const bookApi='';
 const cashbook=(()=>{
-  const storage='shuji.3d.actual.v1';
+  const storage='shuji.3d.actual.v1.'+(globalThis.document?.currentScript?.dataset?.bookUser||'local');
+  let device=!bookApi||globalThis.location?.hash==='#localbook';
   const esc=s=>String(s).replace(/[&<>"']/g,c=>({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
   const format=new Intl.NumberFormat('zh-CN',{minimumFractionDigits:2,maximumFractionDigits:2});
   const cash=n=>format.format(n/100);
@@ -39,11 +40,14 @@ const cashbook=(()=>{
   async function request(method,payload){
     const r=await fetch(bookApi+method,{method:'POST',cache:'no-store',credentials:'same-origin',
       headers:{'Content-Type':'application/json'},body:JSON.stringify(payload)});
-    if(!r.ok)throw Error(String(r.status));
+    if(!r.ok){
+      const body=await r.json().catch(()=>({}));
+      throw Error(String(body.code===402?402:r.status));
+    }
     return r.json();
   }
   async function readAll(){
-    if(!bookApi)return localRows();
+    if(device)return localRows();
     const result=[];
     let total;
     do{
@@ -68,7 +72,10 @@ const cashbook=(()=>{
     loading=true;error='';update();
     try{
       rows=await readAll();loaded=true;
-    }catch{error='无法读取账本，请刷新重试。此前保存的记录不会被覆盖。'}
+    }catch(e){
+      error=e.message==='402'?'今日云端调用额度已用完，零点恢复。可切换到本机账本单独记账。':
+        '无法读取账本，请刷新重试。此前保存的记录不会被覆盖。';
+    }
     finally{loading=false;update()}
   }
   function filter(){
@@ -80,7 +87,8 @@ const cashbook=(()=>{
     const controls=`<div class="bkControls"><div class="tools">
       <select aria-label="账本月份" onchange="cashbook.period(this.value)">${opts([['','全部月份'],...months.map(m=>[m,m])],month)}</select>
       <button class="btn" onclick="cashbook.mount()" ${loading||saving?'disabled':''}>${icon('sync')}刷新账本</button></div>
-      <small>${bookApi?'当前账号 · 云端保存':'仅保存在此浏览器 · 请定期导出'}</small></div>`;
+      <div class="tools"><small>${device?'本机账本 · 仅存此浏览器，不自动同步':'云端账本 · 当前账号'}</small>
+      ${bookApi?`<button class="link" onclick="cashbook.switchBook()" ${loading||saving?'disabled':''}>切换到${device?'云端':'本机'}账本</button>`:''}</div></div>`;
     if(error||!loaded)return controls+`<section class="card bkEmpty" role="status">${error||'正在读取账本…'}</section>`;
     const list=rows.filter(r=>r.date.startsWith(month)),s=stats(list);
     const metric=(label,value,hint)=>`<div><small>${label}</small><b>${value}</b><small>${hint}</small></div>`;
@@ -164,7 +172,7 @@ const cashbook=(()=>{
     document.querySelectorAll('#bkEntry input').forEach(el=>el.disabled=true);
     try{
       let saved,base=rows;
-      if(bookApi){
+      if(!device){
         const res=await request(remove?'remove':'save',row);
         if(remove?!res.ok:!bookEntry(res.row))throw Error();
         saved=res.row;
@@ -176,7 +184,7 @@ const cashbook=(()=>{
       }
       const next=base.filter(r=>r.uid!==row.uid);
       if(!remove)next.unshift(saved);
-      if(!bookApi)localStorage.setItem(storage,JSON.stringify(next));
+      if(device)localStorage.setItem(storage,JSON.stringify(next));
       rows=next;
       if(!remove||draft.uid===row.uid)draft=empty();
       if(!remove){
@@ -186,7 +194,8 @@ const cashbook=(()=>{
       }
       toast(remove?'已删除这笔记录':'已保存，收支汇总已更新');
     }catch(e){
-      editError=e.message==='409'?'记录已变动，请刷新账本后重新编辑。':
+      editError=e.message==='402'?'今日云端调用额度已用完，零点恢复。当前记录未保存。':
+        e.message==='409'?'记录已变动，请刷新账本后重新编辑。':
         '未能确认保存结果，请刷新账本核对后再试。';
       toast(editError);
     }finally{saving=false;update()}
@@ -298,6 +307,13 @@ const cashbook=(()=>{
     calculate();
   }
   return {view,forecast,calculate,tabs,mount,field,edit,clear,save,remove,csv,assume,template,
+    switchBook(){
+      if(saving||loading||!bookApi)return;
+      if((draft.cost||draft.paid||draft.issue||draft.note)&&!confirm('尚未保存的输入将被清空。切换账本吗？'))return;
+      device=!device;rows=[];draft=empty();offset=0;month='';pendingOnly=false;loaded=false;editError='';
+      window.history.replaceState(null,'',device?'#localbook':'#accounts');
+      mount();
+    },
     period(value){month=value;pendingOnly=false;offset=0;update()},
     pending(){pendingOnly=!pendingOnly;offset=0;update()},
     flip(dir){offset=Math.max(0,offset+dir*pageSize);update()},
