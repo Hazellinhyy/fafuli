@@ -438,7 +438,7 @@ const ink=(()=>{
     session.board.dataset.mode=mode;
     $('inkBar').querySelectorAll('[data-mode]').forEach(b=>b.setAttribute('aria-pressed',String(b.dataset.mode===mode)));
     $('inkHint').textContent=hints[mode];
-    session.board.querySelectorAll('td button').forEach(b=>{
+    session.board.querySelectorAll('tbody td button').forEach(b=>{
       if(mode==='calc')b.title=b.getAttribute('aria-label');
       else b.removeAttribute('title');
     });
@@ -1135,6 +1135,7 @@ const trialEditor=(()=>{
       const ref=j===gapCols[pos]?base:previous;
       const detail=code&&gapCols.includes(j)?`对比 ${ref[0]} 期 ${ref[2]}，${gapExpr(code,ref[2],gapCols.indexOf(j))}，`:'';
       cell.title=`${detail}${cols[j]} ${j===SPAN_COL&&formula?formula:v} · 点击选择条件`;
+      button.title=cell.title;
       button.setAttribute('aria-label',cell.title);
       button.setAttribute('aria-expanded',String(j===expanded));
       button.firstElementChild.textContent=v;
