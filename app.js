@@ -61,8 +61,9 @@ function toast(s){
   timer=setTimeout(()=>$('toast').hidden=true,3700);
 }
 function go(n){
-  if(location.hash==='#'+keys[n])render();
-  else location.hash=keys[n];
+  const key=n===11&&cashbook.local()?'localbook':keys[n];
+  if(location.hash==='#'+key)render();
+  else location.hash=key;
 }
 function tabs(names,selected,key){
   return `<div class="tabs">${names.map((v,i)=>`<button class="${selected===i?'on':''}" onclick="${key}=${i};render()">${v}</button>`).join('')}</div>`
@@ -2826,6 +2827,7 @@ const pairTest=(()=>{
 })();
 window.addEventListener('hashchange',()=>{
   if(bookOnly&&!['#accounts','#localbook','#forecast'].includes(location.hash))return location.reload();
+  if(bookApi&&['#accounts','#localbook'].includes(location.hash)&&cashbook.local()!==(location.hash==='#localbook'))return location.reload();
   render();window.scrollTo(0,0);
 });
 window.addEventListener('resize',draw);

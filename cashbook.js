@@ -307,6 +307,7 @@ const cashbook=(()=>{
     calculate();
   }
   return {view,forecast,calculate,tabs,mount,field,edit,clear,save,remove,csv,assume,template,
+    local:()=>Boolean(bookApi)&&device,
     switchBook(){
       if(saving||loading||!bookApi)return;
       if((draft.cost||draft.paid||draft.issue||draft.note)&&!confirm('尚未保存的输入将被清空。切换账本吗？'))return;
