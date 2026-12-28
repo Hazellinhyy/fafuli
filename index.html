@@ -1007,6 +1007,118 @@ header nav{gap:clamp(10px,1.25vw,18px)}
   .pzMetrics>div{padding:10px}
   .pzNumbers b{font-size:16px;letter-spacing:0}
 }
+/* The homepage sheet uses strings throughout, including codes beginning with zero. */
+.fsBox{margin-bottom:20px;padding:21px 24px 16px}
+.fsHeader,.fsTitle,.fsControls,.fsGroup h3,.fsPositions,.fsPositions div,.fsActions{display:flex;align-items:center}
+.fsHeader{gap:12px}
+.fsTitle{gap:12px}
+.fsMark{background:linear-gradient(155deg,#059b83,#095148);color:white;font:700 25px/46px "Microsoft YaHei",sans-serif;text-align:center;border-radius:13px;width:46px}
+.fsTitle h2{font-size:19px;line-height:1.4}
+.fsTitle select{height:24px;font-size:13px;color:#39675f;border:0;background:transparent;padding:0 2px;margin-left:-4px}
+.fsControls{gap:10px;margin-left:auto}
+.fsControls .tabs{margin-right:8px}
+.fsOnly{color:#477c70;font-size:13px;margin-right:6px}
+.fsFold{width:30px;height:36px;color:#587971;border-radius:8px}
+.fsFold:hover{background:#f1f7f5}
+.fsFold[aria-expanded=false] svg{transform:rotate(180deg)}
+.fsGrid{display:grid;grid-template-columns:minmax(310px, .93fr) minmax(0,1.65fr);gap:28px;margin-top:18px}
+.fsOverview{display:flex;flex-direction:column;justify-content:center;border-radius:15px;padding:22px 24px;background:radial-gradient(ellipse at top right,#098c79,transparent 85%),linear-gradient(135deg,#104f48,#073632);color:#fff;isolation:isolate;position:relative;overflow:hidden}
+.fsOverview:before{content:"";position:absolute;inset:0;z-index:-1;opacity:.17;background:repeating-radial-gradient(ellipse 92% 112% at 112% 122%,transparent 0 11px,#99e9ce 11.6px,transparent 12px 15px);mask-image:linear-gradient(113deg,transparent 32%,#000)}
+.fsOverview span{color:#c4f4e6;font-size:14px;white-space:nowrap}
+.fsLead{display:grid;grid-template-columns:auto 1fr;gap:20px;border-bottom:1px solid #b9fbee42;padding:0 0 20px}
+.fsLead>div{display:flex;flex-direction:column;gap:9px;align-items:flex-start;justify-content:space-between}
+.fsLead>div:first-child{align-items:center}
+.fsLead>div:first-child b{background:#ffedbf;color:#6b400b;border-radius:50%;font:700 27px/45px Arial;text-align:center;width:45px;box-shadow:0 2px 0 #ffd594}
+.fsDoubles{display:flex;gap:6px;flex-wrap:wrap;min-height:45px;align-items:center}
+.fsDoubles b{font:600 18px/36px "Segoe UI",sans-serif;background:#ffffff1a;border:1px solid #fff4;border-radius:9px;text-align:center;min-width:37px}
+.fsSets{display:grid;gap:9px;padding-top:16px}
+.fsSets>div{display:flex;gap:23px;align-items:center}
+.fsSets b,.fsPositions b{font:600 23px/1.42 "Segoe UI",sans-serif;letter-spacing:.23em}
+.fsDetail{display:grid;align-content:space-between;min-width:0;gap:15px}
+.fsGroup h3,.fsPositions h3{gap:9px;font-size:15px}
+.fsGroup h3:before{content:"";height:14px;width:4px;background:#05876e;border-radius:3px}
+.fsGroup.pair h3:before{background:#cd8a31}
+.fsGroup small{font-size:12px}
+.fsGroup>div{display:grid;grid-template-columns:repeat(7,minmax(0,1fr));gap:6px;margin-top:8px}
+.fsGroup.pair>div{grid-template-columns:repeat(6,minmax(0,1fr))}
+.fsGroup b{background:#ecf7f3;color:#005c4b;border-radius:7px;font:650 18px/1.9 "Segoe UI",sans-serif;letter-spacing:.05em;text-align:center}
+.fsGroup.pair b{background:#fff6e8;color:#855619}
+.fsPositions{border-top:1px solid var(--line);padding-top:14px;gap:14px;justify-content:space-between;flex-wrap:wrap}
+.fsPositions div{gap:8px}
+.fsPositions span{background:#e2f5ee;color:#006d59;font-size:13px;font-weight:bold;padding:2px 6px;border-radius:6px}
+.fsPositions b{letter-spacing:.1em;font-size:17px}
+.fsNote{margin-top:13px;color:#5f7875;font-size:12px;line-height:1.7}
+.fsNote b{color:#006e5b}
+.fsDialog{color:var(--ink);width:min(620px,94%);max-height:90dvh;border:none;border-radius:18px;padding:22px;box-shadow:0 20px 75px #00252233;overscroll-behavior:contain}
+.fsDialog::backdrop{background:#052f2c70}
+.fsDialog .fsClose{font-size:22px;width:32px;height:32px}
+.fsDialog p{color:#50736d;font-size:13px;line-height:1.65;margin:8px 0 14px}
+.fsDialog [role=alert]{color:#ad3629}
+.fsDialog [role=alert]:empty{display:none}
+.fsForm{display:grid;grid-template-columns:repeat(3,minmax(0,1fr));gap:11px}
+.fsForm label{font-size:13px;font-weight:600}
+.fsField-two{grid-column:span 2}
+.fsField-pair,.fsField-straight{grid-column:1/-1}
+.fsDialog input,.fsDialog textarea{font:500 16px/1.5 "Segoe UI",sans-serif;cursor:text;color:var(--ink);display:block;width:100%;border:1px solid #c9ded9;border-radius:8px;outline-color:var(--green);padding:7px 9px;margin-top:4px;resize:vertical}
+.fsActions{gap:10px;justify-content:flex-end;margin-top:17px}
+@media(max-width:1060px){
+  .fsGrid{gap:18px;grid-template-columns:minmax(296px,1fr) minmax(0,1.55fr)}
+  .fsOverview{padding:17px}
+  .fsLead{gap:14px}
+  .fsDoubles{gap:4px}
+  .fsDoubles b{min-width:34px;font-size:17px}
+  .fsPositions h3{width:100%}
+  .fsPositions{gap:8px}
+  .fsControls,.fsHeader{gap:6px}
+  .fsControls .tabs{margin:0}
+}
+@media(max-width:860px){
+  .fsGrid{grid-template-columns:1fr}
+  .fsOverview{display:grid;grid-template-columns:1fr 1fr;align-items:center;gap:22px}
+  .fsLead{border:0;padding:0}
+  .fsSets{border-left:1px solid #b9fbee42;padding:0 0 0 24px;gap:3px}
+  .fsSets b{font-size:19px}
+  .fsHeader{flex-wrap:wrap;justify-content:space-between;gap:12px}
+  .fsControls{order:3;margin:0;flex-wrap:wrap;width:100%;gap:8px}
+  .fsControls .tabs,.fsOnly{margin-right:auto}
+  .fsBox{padding:17px}
+  .fsPositions h3{width:auto}
+}
+@media(max-width:680px){
+  .fsOverview{display:block;border-radius:12px;padding:16px}
+  .fsLead{padding-bottom:12px;gap:20px}
+  .fsLead>div{gap:5px}
+  .fsDoubles{gap:6px}
+  .fsDoubles b{min-width:clamp(30px,8.6vw,42px);font-size:16px;line-height:32px}
+  .fsSets{padding:10px 0 0;border:0;border-top:1px solid #b9fbee42}
+  .fsSets b{font-size:20px}
+  .fsPositions h3{width:100%}
+  .fsBox{padding:14px}
+  .fsGrid{margin-top:13px;gap:14px}
+  .fsGroup>div,.fsGroup.pair>div{gap:5px}
+  .fsGroup b{font-size:clamp(14px,3.8vw,18px);line-height:2.16;letter-spacing:0}
+  .fsDialog{padding:16px}
+}
+@media(max-width:540px){
+  .fsControls .tabs{order:3;flex-basis:100%;justify-content:space-around}
+  .fsControls .tabs button{flex:auto;padding:6px 4px}
+  .fsControls .btn{flex:1}
+  .fsOnly{display:none}
+  .fsPositions{display:grid;grid-template-columns:repeat(3,minmax(0,1fr))}
+  .fsPositions h3{grid-column:1/-1}
+  .fsPositions div{flex-direction:column;align-items:flex-start;gap:3px}
+  .fsPositions b{font-size:clamp(15px,4vw,18px);letter-spacing:.06em}
+  .fsForm{gap:8px}
+  .fsDialog input{padding:6px 5px}
+  .fsGroup>div{grid-template-columns:repeat(5,minmax(0,1fr))}
+  .fsGroup.pair>div{grid-template-columns:repeat(4,minmax(0,1fr))}
+}
+@media(max-width:364px){
+  .fsOverview{padding:12px}
+  .fsLead{gap:11px}
+  .fsDoubles{gap:4px}
+  .fsDialog{padding:12px}
+}
 </style>
 <header><div class="wrap">
 <div class="brand"><svg width="36" height="36" viewBox="0 0 36 36" fill="none"><rect width="36" height="36" rx="11" fill="#00866b"/><g fill="white"><circle cx="10" cy="11" r="3.2"/><circle cx="26" cy="25" r="3.2"/><path d="M7.7 23.2L23.6 8.7C27 5.6 31 10.5 27.9 13.3L12.1 27.8C8.7 30.8 4.6 26 7.7 23.2"/></g><circle cx="18" cy="18" r="2.1" fill="#00866b"/></svg>数迹<em>福彩 3D</em></div>

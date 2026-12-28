@@ -35,7 +35,7 @@ const recent=JSON.parse(load('creght/recent.json')).filter(r=>r[0]>base[0][0]);
 if(recent.some((r,i)=>!Array.isArray(r)||r.length!==3||!r.every(v=>typeof v==='string')||
     !/^\d{7}$/.test(r[0])||!/^\d{4}-\d\d-\d\d$/.test(r[1])||!/^\d{3}$/.test(r[2])||
     (i>0&&r[0]>=recent[i-1][0])))throw Error('Invalid recent public results');
-const js=['app.js','book-entry.js','cashbook.js','riddle-seed.js','riddles.js'].map(load).join('\n')
+const js=['app.js','book-entry.js','cashbook.js','riddle-seed.js','riddles.js','final-sheet.js'].map(load).join('\n')
   .replace("const puzzleAPI='/riddles';","const puzzleAPI='/func/handan.puzzles';")
   .replace("const articleAPI='';","const articleAPI='/func/handan.latest';")
   .replace('const publicDraws=[];',()=>`const publicDraws=${JSON.stringify(recent.concat(base))};`)

@@ -53,11 +53,11 @@ function freq(rows,pos){
   return bins;
 }
 // Only the reference draw and the fourteen older draws enter the ranking.
-function ranked(i,pool){
+function ranked(i,pool,limit=5){
   const prior=data.slice(i,i+15);
   const f=[1,2,3].map(p=>freq(prior,p));
   const score=s=>f[0][s[0]]+f[1][s[1]]+f[2][s[2]];
-  return pool.slice().sort((a,b)=>score(b)-score(a)||a-b).slice(0,5);
+  return pool.slice().sort((a,b)=>score(b)-score(a)||a-b).slice(0,limit);
 }
 function toast(s){
   clearTimeout(timer);$('toast').textContent=s;$('toast').hidden=false;
@@ -392,7 +392,7 @@ function home(){
   const [id,day,s]=data[0],rows=data.slice(0,count),f=freq(rows,position),max=Math.max(...f),hot=f.flatMap((v,i)=>v===max?[i]:[]);
   const waves=Array.from({length:32},(_,i)=>`<path d="M ${70+i*6} 320 Q ${260+i*7} ${20-i*3} 510 ${20+i*6}"/>`).join('');
   const n=rows.filter(r=>sum(r[2])===9).length;
-  return `<div class="grid"><section class="card latest">
+  return finalSheet.view()+`<div class="grid"><section class="card latest">
   <svg class="etch" viewBox="0 0 440 270" preserveAspectRatio="none" fill="none" stroke="#9efbe0" stroke-width=".8" opacity=".24">${waves}</svg>
   <div class="row"><h2>${snapshot?'本地最近开奖':'最新开奖'}</h2><small>${day}</small></div>
   <div><small>第 ${id} 期</small><div class="nums">${[...s].map(d=>`<span class="ball">${d}</span>`).join('')}</div></div>

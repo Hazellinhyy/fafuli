@@ -229,7 +229,7 @@ class Page(BaseHTTPRequestHandler):
         if self.path in ('/state','/status'):
             return self.reply(json.dumps(snapshot(self.path=='/state')).encode(),'application/json')
         if self.path=='/app.js':
-            scripts = ('app.js', 'book-entry.js', 'cashbook.js', 'riddle-seed.js', 'riddles.js')
+            scripts = ('app.js', 'book-entry.js', 'cashbook.js', 'riddle-seed.js', 'riddles.js', 'final-sheet.js')
             return self.reply(b'\n'.join((root / name).read_bytes() for name in scripts),'text/javascript')
         if self.path=='/riddles':
             from riddle_source import read_riddles
