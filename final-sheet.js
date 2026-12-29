@@ -63,9 +63,17 @@ const finalSheet=(()=>{
     }
     return parse(table);
   }
-  // Reuse the site's filtered pool and positional ranking. Only earlier draws enter the calculation.
-  function generate(i){
-    const plan=planForNext(i),pool=ranked(i,plan.filtered,plan.filtered.length);
+  // Keep the original two historical baselines independent of the live leaderboard.
+  function referencePool(i){
+    const {filtered}=planForNext(i);
+    return [...new Set([...ranked(i,filtered,filtered.length),...ranked(i,numbers,1000)])];
+  }
+  function reference(i){
+    const {filtered}=planForNext(i);
+    return fromPool(ranked(i,filtered,filtered.length),()=>ranked(i,numbers,1000));
+  }
+  // Every field on the live sheet comes from a single ordered pool.
+  function fromPool(pool,extend){
     const core=pool.slice(0,60);
     const score=(a,b)=>b[1]-a[1]||Number(a[0])-Number(b[0]);
     const count=(candidates,hit)=>candidates.map(n=>[n,core.filter(c=>hit(c,n)).length]).sort(score).map(r=>r[0]);
@@ -76,10 +84,7 @@ const finalSheet=(()=>{
     const choices=count(pairs,(s,p)=>s.includes(p[0])&&s.includes(p[1]));
     const list=(kind,n)=>{
       const picks=pool.filter(code=>distinct(code)===kind);
-      if(picks.length<n){
-        const more=numbers.filter(code=>distinct(code)===kind&&!picks.includes(code));
-        picks.push(...ranked(i,more,n-picks.length));
-      }
+      if(picks.length<n&&extend)picks.push(...extend().filter(code=>distinct(code)===kind&&!picks.includes(code)));
       return picks.slice(0,n).join(' ');
     };
     const result={one:order[0],two:choices.slice(0,5).join(' '),five:top(order,5),six:top(order,6),
@@ -120,12 +125,15 @@ const finalSheet=(()=>{
     if((id===next||i>0)&&data.length-i>=15)variants.push(['auto','公式试算']);
     const preferred=mode||(id===next&&next!=='2026348'?'auto':'');
     const source=variants.find(v=>v[0]===preferred)||variants[0];
-    const sheet=source[0]==='auto'?generate(i):source[0]==='input'?original:manual;
-    return {id,sheet,next,choices,variants,source};
+    const method=source[0]==='auto'?comparison.sheetFor(i):null;
+    const sheet=method?method.sheet:source[0]==='input'?original:manual;
+    return {id,sheet,next,choices,variants,source,method};
   }
   function view(){
     current=selectSource();
-    const {id,sheet:s,next,choices,variants,source}=current;
+    const {id,sheet:s,next,choices,variants,source,method}=current;
+    const sourceNote=method?`${method.name} · 近 600 期直选命中 ${method.hits} 期，按该方法的候选排序生成全表。`:
+      source[0]==='input'?'按本期提供的号码展示。':'已保存在本机当前浏览器。';
     const numberList=key=>{
       const codes=s[key].split(' ');
       return `<div class="fsGroup ${key}"><h3>${fields[key]}<small>${codes.length} 组</small></h3>
@@ -138,13 +146,13 @@ const finalSheet=(()=>{
       <div class="fsHeader"><div class="fsTitle"><span class="fsMark">福</span><div>
         <h2>福彩3D · 最后预测</h2><select aria-label="预测期号" onchange="finalSheet.choose(this.value)">${choices.map(v=>`<option value="${v}" ${v===id?'selected':''}>第 ${v} 期${v===next?' · 下期':''}</option>`).join('')}</select></div></div>
         <div class="fsControls">${tabs}
-        <button class="btn" onclick="finalSheet.edit()">${icon('pen')}编辑清单</button>
-        <button class="btn primary" onclick="finalSheet.copy()"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h1"/></svg>复制全文</button></div>
+        <button class="btn" ${s?'':'disabled'} onclick="finalSheet.edit()">${icon('pen')}编辑清单</button>
+        <button class="btn primary" ${s?'':'disabled'} onclick="finalSheet.copy()"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h1"/></svg>复制全文</button></div>
         <button class="fsFold" aria-label="${collapsed?'展开':'收起'}最后预测" aria-expanded="${!collapsed}" aria-controls="fsBody" onclick="finalSheet.toggle()"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 15l6-6 6 6"/></svg></button>
       </div>
       ${id!==next?`<button class="btn cmpBack" onclick="finalSheet.choose('${next}')">回到最新 · 第 ${next} 期</button>`:''}
       <div id="fsBody"  ${collapsed?'hidden':''}>
-        <div class="fsGrid"><div class="fsOverview">
+        ${!s?`<p class="fsNote" role="status">${method.message}</p>`:`<div class="fsGrid"><div class="fsOverview">
           <div class="fsLead"><div><span>独胆</span><b>${s.one}</b></div>
             <div><span>双胆</span><div class="fsDoubles">${s.two.split(' ').map(v=>`<b>${v}</b>`).join('')}</div></div></div>
           <div class="fsSets">${['five','six','seven'].map(k=>`<div><span>${fields[k]}</span><b>${s[k]}</b></div>`).join('')}</div>
@@ -152,7 +160,7 @@ const finalSheet=(()=>{
           ${numberList('straight')}${numberList('pair')}
           <div class="fsPositions"><h3>六码复式定位</h3>${places.map(k=>`<div><span>${fields[k]}</span><b>${s[k]}</b></div>`).join('')}</div>
         </div></div>
-        <div class="fsNote">${archived?`<b>本期实开 ${archived[2]}</b>　`:''}${source[0]==='auto'?'按凑 9、三期均值和此前 15 期位置频次在本机试算。':source[0]==='input'?'按本期提供的号码展示。':'已保存在本机当前浏览器。'}仅供参考，不影响下方模拟存档。</div>
+        <div class="fsNote">${archived?`<b>本期实开 ${archived[2]}</b>　`:''}${sourceNote}仅供参考，不影响下方模拟存档。</div>`}
       </div></section>`;
   }
   function paint(){if($('finalSheet'))$('finalSheet').outerHTML=view()}
@@ -203,6 +211,6 @@ const finalSheet=(()=>{
       const input=el.querySelector('textarea');input.value=text;input.focus();input.select();
     }
   }
-  return {view,copy,edit,generate,follow,choose(id){selected=id===upcomingIssue()?'':id;mode='';collapsed=false;paint()},
+  return {view,copy,edit,reference,referencePool,fromPool,paint,follow,choose(id){selected=id===upcomingIssue()?'':id;mode='';collapsed=false;paint()},
     source(key){mode=key;collapsed=false;paint()},toggle(){collapsed=!collapsed;paint()}};
 })();

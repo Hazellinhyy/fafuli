@@ -5,10 +5,10 @@ import {runInNewContext} from 'node:vm';
 const read=path=>readFileSync(new URL('../'+path,import.meta.url),'utf8');
 const rows=[...JSON.parse(read('creght/recent.json')),...JSON.parse(read('draws.json'))];
 const events={addEventListener(){},getElementById(){return null}};
-const source=read('app.js')+'\n'+read('final-sheet.js').replace('return {view,copy,edit,','return {generate,parse,parseText,format,example,selectSource,view,copy,edit,');
+const source=read('app.js')+'\n'+read('final-sheet.js').replace('return {view,copy,edit,','return {parse,parseText,format,example,selectSource,view,copy,edit,');
 const saved=new Map();
 const localStorage={getItem:k=>saved.get(k)??null,key:j=>[...saved.keys()][j],get length(){return saved.size}};
-const {model,setData,rank}=runInNewContext(source+'\n;({model:finalSheet,setData:x=>{data=x},rank:ranked})',
+const {model,setData,rank}=runInNewContext(source+'\n;const comparison={sheetFor:i=>({sheet:finalSheet.reference(i)})};({model:finalSheet,setData:x=>{data=x},rank:ranked})',
   {document:events,window:events,setInterval(){},localStorage});
 const id='2026348';
 
@@ -32,9 +32,9 @@ test('Original sheet round-trips in the user format and preserves zeroes',()=>{
 test('Local display uses only previous draws and never changes the five-number selection',()=>{
   setData(rows);
   assert.equal(rank(0,Array.from({length:100},(_,i)=>String(i).padStart(3,'0'))).length,5);
-  const old=model.generate(0);
+  const old=model.reference(0);
   for(const i of [0,1,7,16,31,100,800]){
-    const sheet=model.generate(i);
+    const sheet=model.reference(i);
     assert.deepEqual(model.parse(sheet).sheet,sheet);
     assert.equal(sheet.two.split(' ').length,5);
     assert.equal(sheet.straight.split(' ').length,14);
@@ -43,9 +43,9 @@ test('Local display uses only previous draws and never changes the five-number s
     assert([...sheet.six].every(n=>sheet.seven.includes(n)));
   }
   setData([['2026348','2026-12-28','000'],...rows]);
-  assert.deepEqual(model.generate(1),old);
+  assert.deepEqual(model.reference(1),old);
   setData([['2026348','2026-12-28','999'],...rows]);
-  assert.deepEqual(model.generate(1),old);
+  assert.deepEqual(model.reference(1),old);
 });
 
 test('Home separates original, local, archived and new sheets by account and draw',()=>{

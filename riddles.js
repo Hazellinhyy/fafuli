@@ -17,7 +17,7 @@ function puzzleModel(){
       for(let pos=0;pos<3;pos++)counts[pos*10+Number(answer[pos])]++;
     }
   }
-  function rank(chars){
+  function rank(chars,limit=5){
     const used=chars.filter(c=>seen.has(c));
     const scores=totals.map((n,i)=>{
       let score=Math.log((n+1)/(size+10));
@@ -27,14 +27,14 @@ function puzzleModel(){
       }
       return score;
     });
-    // For the top five triples, a digit ranked below fifth cannot qualify.
+    // In a score tie the smaller code comes first. The full sheet needs all 1,000 triples.
     const top=[0,10,20].map(start=>Array.from({length:10},(_,i)=>i)
-      .sort((a,b)=>scores[start+b]-scores[start+a]||a-b).slice(0,5));
+      .sort((a,b)=>scores[start+b]-scores[start+a]||a-b).slice(0,Math.min(10,limit)));
     const codes=[];
     for(const a of top[0])for(const b of top[1])for(const c of top[2])
       codes.push([scores[a]+scores[10+b]+scores[20+c],''+a+b+c]);
     codes.sort((a,b)=>b[0]-a[0]||Number(a[1])-Number(b[1]));
-    return {positions:top.map(p=>p.slice(0,3)),codes:codes.slice(0,5).map(pair=>pair[1]),used,size};
+    return {positions:top.map(p=>p.slice(0,3)),codes:codes.slice(0,limit).map(pair=>pair[1]),used,size};
   }
   return {train,rank};
 }

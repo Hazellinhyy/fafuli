@@ -2299,8 +2299,13 @@ function studyWorkerSource(calculate){
 // Oldest 1000 for fitting, then 750 for selection, 1000 for testing,
 // then the 250 previously inspected draws, then newly synchronized draws.
 function runStudy(input){
-  const records=input.slice().reverse(),N=records.length;
-  if(N<3000||records[2999][0]!=='2026343')throw Error('历史记录与固定分段不符');
+  // A historical sheet may request a model fit ending before its target.
+  const before=Array.isArray(input)?0:input.before;
+  const records=(Array.isArray(input)?input:input.draws).slice().reverse();
+  if(records.length<3000||records[2999][0]!=='2026343')throw Error('历史记录与固定分段不符');
+  if(!Number.isInteger(before)||before<0||before>records.length-1750)throw Error('Invalid prediction date');
+  records.length-=before;
+  const N=records.length;
   const codes=Array.from({length:1000},(_,i)=>String(i).padStart(3,'0'));
   const actual=records.map(r=>+r[2]);
   const pre=codes.map((s,n)=>{
@@ -2409,7 +2414,18 @@ function runStudy(input){
       const stages={mean2:codes[mean2],mean3:codes[mean3],bothSize:both.length,finalSize:survivors.length};
       const predictions=[best5(scores[3]),best5(scores[model]),random5(t),hybrid,triple,
         fill(first5(matches3)),fill(first5(both)),fill(best5(scores[model],gate))];
-      if(t===N)return {model,losses,validationHits,rows,next:predictions,size,freqSize,...stages};
+      if(t===N){
+        // Extend the same trained scores and gates for the full home sheet.
+        // Retain the existing top five (including its deterministic fill).
+        const modelOrder=codes.map((_,i)=>i).sort((a,b)=>scores[model][b]-scores[model][a]||a-b);
+        const ordered=(k,priority,tail=modelOrder)=>[...new Set([...predictions[k],...priority.map(v=>codes[v]),...tail.map(v=>codes[v])])];
+        const orders={
+          1:ordered(1,[]),3:ordered(3,modelOrder.filter(v=>eligible[v])),
+          4:ordered(4,modelOrder.filter(v=>shortlist[v])),
+          6:ordered(6,both,order),7:ordered(7,modelOrder.filter(v=>gate[v]))
+        };
+        return {model,losses,validationHits,rows,next:predictions,orders,size,freqSize,...stages};
+      }
       const [issue,date,s]=records[t];
       rows.push({issue,date,s,predictions,hits:predictions.map(group=>group.includes(s)),...stages,
         bothKeep:both.includes(actual[t]),finalKeep:!!gate[actual[t]],
@@ -2530,7 +2546,7 @@ function study(){
   return summary+chart+future+models+detail;
 }
 // Formula comparison. Refreshing data appends rows without changing the two historical segments.
-function formulaStudy(input,nextOnly=false){
+function formulaStudy(input,nextOnly=false,fullIndex=-1){
   const records=(nextOnly?input.slice(0,15):input.slice()).reverse();
   if(!nextOnly&&records[2999]?.[0]!=='2026343')throw Error('数据范围有变');
   const digits=Array.from({length:1000},(_,n)=>[Math.floor(n/100),Math.floor(n/10)%10,n%10]);
@@ -2564,8 +2580,9 @@ function formulaStudy(input,nextOnly=false){
     const rank=values.map(n=>f[digits[n][0]]+f[10+digits[n][1]]+f[20+digits[n][2]]);
     const order=values.slice().sort((i,j)=>rank[j]-rank[i]||i-j);
     const picks=Array.from({length:21},()=>[]),sizes=Array(21).fill(0),kept=Array(21).fill(false);
-    const target=nums[t];
+    const target=nums[t],priority=[];
     const add=(k,n)=>{
+      if(k===fullIndex)priority.push(n);
       sizes[k]++;
       if(n===target)kept[k]=true;
       if(picks[k].length<5)picks[k].push(String(n).padStart(3,'0'));
@@ -2581,7 +2598,11 @@ function formulaStudy(input,nextOnly=false){
       for(let j=0;j<filters.length;j++)if(masks[n]&filters[j])use(4+j);
     }
     for(const p of picks)if(p.length<5)for(const code of picks[0])if(p.length<5&&!p.includes(code))p.push(code);
-    if(nextOnly)return {picks,sizes};
+    if(nextOnly){
+      if(fullIndex<0)return {picks,sizes};
+      const pool=[...new Set([...picks[fullIndex].map(Number),...priority,...order])].map(n=>String(n).padStart(3,'0'));
+      return {picks,sizes,pool};
+    }
     const [issue,date,win]=records[t];
     output.push({issue,date,win,picks,sizes,kept,hits:picks.map(p=>p.includes(win)),
       squareMatches:digits[target].filter((v,j)=>v!==digits[prev][j]**2%10).length});
@@ -2858,7 +2879,7 @@ const combine=(()=>{
 const pairTest=(()=>{
   const cutoff='2026343',windowSize=26;
   let snapshot,cache=new Map(),part=0,filter=0,offset=0,job=0;
-  function predict(i){
+  function predict(i,full=false){
     const base=planForNext(i);
     const right=ledger.trial(ledger.build(data,i,false,false,true));
     const allowed=new Set(right.pool);
@@ -2869,7 +2890,8 @@ const pairTest=(()=>{
       if(!picks.includes(code))picks.push(code);
     }
     return {basis:data[i][0],issue:right.issue,seven:base.picks,picks,fill:picks.slice(strict),
-      core:base.remaining,size:pool.length,lines:right.valid,mean:base.mean};
+      core:base.remaining,size:pool.length,lines:right.valid,mean:base.mean,
+      pool:full?[...new Set([...picks,...ranked(i,pool,pool.length),...ranked(i,base.filtered,base.filtered.length),...ranked(i,numbers,1000)])]:undefined};
   }
   function check(i){
     const r=predict(i);

@@ -38,6 +38,38 @@ test('32 methods and two unranked controls use pre-draw inputs only',()=>{
   const next=api.comparison.groupsFor(0,run.next);
   assert.equal(next[17].join(','),'353,352,355,253,350');
   assert.equal(next[17].join(','),next[0].join(','));
+  const features=new Map(api.drawFeed.features);
+  features.set('2026350',[20108,20013]);
+  const puzzle=api.comparison.puzzles(input.slice().reverse(),features,'2026350').get('2026350');
+  let checked=0;
+  for(let k=0;k<names.length;k++){
+    if([22,30].includes(k))continue;
+    const pool=api.comparison.poolFor(0,k,run.orders,features);
+    assert.equal(pool.length,1000,names[k]);
+    assert.equal(new Set(pool).size,1000,names[k]);
+    assert.equal(pool.slice(0,5).join(''),k===33?puzzle:next[k].join(''),names[k]);
+    const sheet=api.finalSheet.fromPool(pool);
+    const kind=s=>new Set(s).size;
+    assert.equal(sheet.straight,pool.filter(s=>kind(s)===3).slice(0,14).join(' '));
+    assert.equal(sheet.pair,pool.filter(s=>kind(s)===2).slice(0,12).join(' '));
+    const core=pool.slice(0,60);
+    function order(items,pred){
+      const count=x=>core.reduce((n,s)=>n+Number(pred(s,x)),0);
+      return items.slice().sort((a,b)=>count(b)-count(a)||Number(a)-Number(b));
+    }
+    const digits=[...'0123456789'],top=order(digits,(s,x)=>s.includes(x));
+    assert.equal(sheet.one,top[0]);
+    for(const [j,key] of ['five','six','seven'].entries())assert.equal(sheet[key],top.slice(0,j+5).sort().join(''));
+    const pairs=[];
+    for(const a of sheet.five)for(const b of sheet.five)if(a<b)pairs.push(a+b);
+    assert.equal(sheet.two,order(pairs,(s,x)=>s.includes(x[0])&&s.includes(x[1])).slice(0,5).join(' '));
+    for(const [j,key] of ['hundreds','tens','ones'].entries())
+      assert.equal(sheet[key],order(digits,(s,x)=>s[j]===x).slice(0,6).sort().join(''));
+    if(k===17)assert.deepEqual(sheet,api.finalSheet.reference(0));
+    checked++;
+  }
+  assert.equal(checked,32);
+  assert.deepEqual(api.comparison.poolFor(0,33,run.orders,new Map()).length,0);
   for(const [k,v] of next.entries())if(k!==30)assert.equal(new Set(v).size,5);
   api.setRows(input.slice(1));
   assert.deepEqual(Array.from(api.comparison.groupsFor(0,last.predictions),g=>g.join('')),p);

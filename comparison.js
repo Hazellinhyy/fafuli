@@ -10,7 +10,7 @@ const comparison=(()=>{
   function groupsFor(i,predictions){
     const prior=data.slice(i,i+15);
     const f=formulaStudy(prior,true).picks;
-    const sheet=finalSheet.generate(i);
+    const sheet=finalSheet.reference(i);
     return [...f,...learned.map(k=>predictions?.[k]),pairTest.predict(i).picks,
       ranked(i,numbers.filter(filterFor(data[i][2],[1,0,0]))),ranked(i,numbers),
       combine.make(i,0,5).picks.map(v=>v.s),sheet.straight.split(' ').slice(0,5),sheet.pair.split(' ').slice(0,5)];
@@ -27,7 +27,7 @@ const comparison=(()=>{
   }
   // All puzzle features are either embedded history or public character IDs.
   // Score first, then learn the real result. Missing questions remain missing.
-  function puzzles(rows,features,nextId){
+  function puzzles(rows,features,nextId,limit=5){
     const seed=new Map(riddleSeed.samples.map(([id,chars])=>[id,chars]));
     const answers=new Map(),model=puzzleModel();let seen=0;
     for(const [id,,s] of rows){
@@ -37,7 +37,7 @@ const comparison=(()=>{
       model.train(chars,s);
     }
     if(nextId&&features.has(nextId)&&!answers.has(nextId))
-      answers.set(nextId,model.rank(features.get(nextId)).codes.join(''));
+      answers.set(nextId,model.rank(features.get(nextId),limit).codes.join(''));
     return answers;
   }
   const list=s=>s?.match(/\d{3}/g)||[];
@@ -71,10 +71,79 @@ const comparison=(()=>{
   function waitingForPuzzle(){
     return !!nextResult&&nextResult.k===riddle&&!nextResult.picks.length&&nextResult.issue===upcomingIssue();
   }
+  // The two legacy sheet entries in the leaderboard always use their frozen
+  // definition. Feeding the winning sheet back into them would be circular.
+  function poolFor(i,k,orders,features=drawFeed.features){
+    if(k<21)return formulaStudy(data.slice(i,i+15),true,k).pool;
+    if(!rankedIds.includes(k))throw Error('Not a ranked method');
+    if(k===riddle){
+      const id=i?data[i-1][0]:upcomingIssue();
+      if(!features.has(id)&&!riddleSeed.samples.some(r=>r[0]===id))return [];
+      const chars=features.get(id)||riddleSeed.samples.find(r=>r[0]===id)[1];
+      const samples=new Map(features);
+      samples.set(id,chars);
+      return list(puzzles(data.slice(i).reverse(),samples,id,1000).get(id));
+    }
+    if(k===27)return pairTest.predict(i,true).pool;
+    const byFreq=()=>ranked(i,numbers,1000);
+    if(k===28){
+      const order=byFreq();
+      return [...new Set([...order.filter(filterFor(data[i][2],[1,0,0])),...order])];
+    }
+    if(k===29)return byFreq();
+    if(k===31||k===32){
+      const order=finalSheet.referencePool(i),kind=k===31?3:2;
+      return [...new Set([...order.filter(v=>new Set(v).size===kind),...order])];
+    }
+    const order=orders[learned[k-21]];
+    return order.length===1000?order:[...new Set([...order,...byFreq()])];
+  }
+  function makeSheet(i,lead,picks,orders){
+    if(!picks.length)return {message:'等待本期太湖字谜，题面同步后自动试算。'};
+    const pool=poolFor(i,lead.k,orders);
+    if(pool.length!==1000||new Set(pool).size!==1000||pool.slice(0,5).join()!==picks.join())
+      throw Error('Sheet order does not match the selected method');
+    return {name:label(lead.k),hits:lead.hits,through:lead.through,size:lead.size,sheet:finalSheet.fromPool(pool)};
+  }
+  const sheets=new Map();
+  let replay=null;
+  function sheetFor(i){
+    if(failed)return {message:'暂时无法核对排名，请重新同步开奖。'};
+    const id=i?data[i-1][0]:upcomingIssue();
+    if(sheets.has(id))return sheets.get(id);
+    if(!i||!nextResult)return {message:'正在按近 600 期排名生成清单…'};
+    // The selected issue and every later result are excluded from its ranking.
+    const stop=rows.length-i,lead=winner(rows.slice(0,stop));
+    if(!lead)return {message:'本期之前不足 600 期可比记录。'};
+    const picks=list(rows[stop][3][lead.k]);
+    if(lead.k>=21&&lead.k<27){
+      if(replay?.id!==id){
+        replay?.worker.terminate();
+        const url=URL.createObjectURL(new Blob([studyWorkerSource(runStudy)],{type:'text/javascript'}));
+        const w=new Worker(url);URL.revokeObjectURL(url);
+        replay={id,worker:w};
+        const finish=orders=>{
+          w.terminate();
+          if(replay?.worker!==w)return;
+          replay=null;
+          try{sheets.set(id,makeSheet(i,lead,picks,orders))}
+          catch{sheets.set(id,{message:'本期学习模型未能复算。'})}
+          if(page===0)finalSheet.paint();
+        };
+        w.onmessage=e=>finish(e.data.orders);w.onerror=()=>finish();
+        w.postMessage({draws:data,before:i});
+      }
+      return {message:'正在用本期之前的记录复算学习模型…'};
+    }
+    try{sheets.set(id,makeSheet(i,lead,picks))}
+    catch{sheets.set(id,{message:'本期候选排序未通过核对，请重新同步开奖。'})}
+    return sheets.get(id);
+  }
   function notify(){
     if((page===5||page===7)&&$('nextForecast'))$('nextForecast').outerHTML=nextForecastPanel();
     if(page===14&&$('comparison'))$('comparison').innerHTML=content();
     if(page===0&&$('comparisonLink'))$('comparisonLink').innerHTML=teaser();
+    if(page===0&&$('finalSheet'))finalSheet.paint();
   }
   function learnedRows(input){
     if(studyInput===input&&studyData)return Promise.resolve(studyData);
@@ -95,7 +164,8 @@ const comparison=(()=>{
     if(key===target&&!force)return;
     key=target;const job=++generation;
     if(worker){worker.terminate();worker=null}
-    failed=false;nextResult=null;
+    failed=false;nextResult=null;sheets.clear();
+    replay?.worker.terminate();replay=null;
     if(rows.at(-1)?.[0]!==input[0][0])rows=[];
     notify();
     try{
@@ -126,6 +196,11 @@ const comparison=(()=>{
         if((lead.k!==riddle||picks.length)&&
             (picks.length!==5||new Set(picks).size!==5||picks.some(x=>!/^\d{3}$/.test(x))))throw Error('Invalid next picks');
         nextResult={...lead,issue,name:label(lead.k),picks};
+        try{sheets.set(issue,makeSheet(0,lead,picks,learner?.orders))}
+        catch(e){
+          console.error('Sheet unavailable',e.message);
+          sheets.set(issue,{message:'候选排序未通过核对，请重新同步开奖。'});
+        }
       }
       if(rows.slice(-600).some(r=>!r[3][riddle])||waitingForPuzzle())drawFeed.check();
     }catch(e){if(job===generation){failed=true;console.error('Comparison unavailable',e.message)}}
@@ -183,7 +258,7 @@ const comparison=(()=>{
       ${matches.slice(offset,offset+10).map(r=>`<tr><td>${r[0]}<small>${r[1]}</small></td><td><b>${r[2]}</b></td><td>${codes(r,left)}</td><td>${codes(r,right)}</td></tr>`).join('')}
       </tbody></table></div>
       <div class="cmpTabs">${offset?button('上一页','prev'):''}<small>${matches.length?(offset+1)+' – '+Math.min(offset+10,matches.length)+' / '+matches.length+' 期':'没有符合条件的记录'}</small>${offset+10<matches.length?button('下一页','next'):''}</div>
-      <details><summary>回测口径</summary><p class="note">前 400 期与后 200 期随最近 600 期滚动。长区间从 2023148 期算起。各方法只用当期以前的开奖，字谜另用当期题面，先出结果再学习。原首页五组与七格凑9＋三期均值合并，斜向凑9与凑9＋频次合并。最后预测只取公式生成的直选或对子前 5 组，不使用手填清单。每期最多计 1 次。若 000 到 999 独立等可能，5 个不同号码的单期命中率为 0.5%。历史排名不代表未来概率。</p></details>
+      <details><summary>回测口径</summary><p class="note">前 400 期与后 200 期随最近 600 期滚动。长区间从 2023148 期算起。各方法只用当期以前的开奖，字谜另用当期题面，先出结果再学习。原首页五组与七格凑9＋三期均值合并，斜向凑9与凑9＋频次合并。表中最后预测的两项沿用原七格凑9＋三期均值清单的直选或对子前 5 组，不使用手填清单或动态榜首结果。每期最多计 1 次。若 000 到 999 独立等可能，5 个不同号码的单期命中率为 0.5%。历史排名不代表未来概率。</p></details>
     </section>`;
   }
   function view(){return `<div id="comparison">${content()}</div>`}
@@ -198,5 +273,5 @@ const comparison=(()=>{
     notify();
   }
   function showRecent(){range="all";expanded=true;filter=offset=0;left=next()?.k??17;go(14)}
-  return {showRecent,start,view,teaser,pick,change,build,compute,score,puzzles,names,next,waitingForPuzzle,winner,groupsFor};
+  return {sheetFor,poolFor,showRecent,start,view,teaser,pick,change,build,compute,score,puzzles,names,next,waitingForPuzzle,winner,groupsFor};
 })();
