@@ -80,7 +80,7 @@ const drawFeed=(()=>{
     if(checking)return checking;
     const end=riddleSeed.samples.at(-1)[0];
     const gaps=data.slice(0,600).some(([id])=>id>end&&!features.has(id));
-    if(gaps)missingPuzzle();
+    if(gaps||comparison.waitingForPuzzle())missingPuzzle();
     if(!force&&(Date.now()-lastRead<180000||!stale()&&!gaps))return;
     lastRead=Date.now();
     checking=fetchFeed().finally(()=>{checking=null});
@@ -93,6 +93,8 @@ const drawFeed=(()=>{
     try{
       const rows=await readJSON(puzzleAPI),draws=new Map(data.slice(0,50).map(r=>[r[0],r[2]]));
       if(!Array.isArray(rows))return;
+      // For a leading riddle method, accept the next public question only, never its answer.
+      if(comparison.waitingForPuzzle())draws.set(upcomingIssue(),'');
       const update=rows.filter(r=>Array.isArray(r)&&draws.has(r[0])&&typeof r[1]==='string'&&(!r[2]||r[2]===draws.get(r[0])));
       if(addFeatures(update.map(r=>[r[0],puzzleFeatures(r[1])])))comparison.start();
     }catch{}

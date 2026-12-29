@@ -172,7 +172,7 @@ function render(){
   subtitles.push('把斜向凑 9、三期均值和右侧八区合在一起，再按近 15 期位置频次排序。');
   subtitles.push('两种方法每期各选 5 组。百、十、个位与实开顺序完全一致才算命中。');
   subtitles[14]='截至第 '+data[0][0]+' 期 · 随开奖滚动核对';
-  if(page===0||page===14)comparison.start();
+  if([0,5,7,14].includes(page))comparison.start();
   if(snapshot)subtitles[page]='本地数据截至第 '+data[0][0]+' 期　·　'+subtitles[page];
   $('main').innerHTML=`<div class="row top"><div><h1>${pages[page]}</h1><p class="muted">${subtitles[page]}</p></div>
   <div class="tools">${page===0||page===2?`<select aria-label="统计区间" onchange="count=+this.value;render()">${opts([7,15,30,50,100,200].filter(n=>n+15<=data.length).map(n=>[n,'近 '+n+' 期']),count)}</select>`:''}
@@ -239,7 +239,7 @@ async function loadState(){
   return changed;
 }
 function drawNotice(){
-  if(!data.length||![0,14].includes(page))return '';
+  if(!data.length||![0,5,7,14].includes(page))return '';
   const old=drawFeed.stale();
   if(!old&&!snapshot&&!disconnected)return '';
   const msg=old?'尚未取得新开奖，以下是上次试算，联网后会自动补查。':
@@ -330,23 +330,24 @@ function upcomingIssue(){
   const [id,day]=data[0];
   return pendingPlan()?.issue||(day.endsWith('12-31')?String(+id.slice(0,4)+1)+'001':String(+id+1));
 }
-function nextRate(k){
-  if(!methodData)return methodError?'回测暂不可用':'核对回测中…';
-  const sample=methodData.slice(1735,2985),hits=sample.filter(r=>r.hits[k]).length;
-  return `回测 ${hits} / ${sample.length} 期 · <b>${(100*hits/sample.length).toFixed(2)}%</b>`;
-}
 function nextForecastPanel(){
-  if(methodInput!==data)prepareMethods();
-  const [id,,code]=data[0],plan=planForNext(),saved=pendingPlan();
-  const row=(k,name,picks)=>`<div class="ndRow">
-    <div class="ndName"><h3>${name}</h3><small data-nd-rate="${k}">${nextRate(k)}</small></div>
-    <div class="forecastChips">${picks.map(s=>`<strong>${s}</strong>`).join('')}</div></div>`;
-  return `<section id="nextForecast" class="card" aria-label="下一期预测">
-    <div class="row adapt">${title('lab','下一期预测 · 第 '+upcomingIssue()+' 期')}<span class="tag">依据第 ${id} 期 · ${code}</span></div>
-    ${row(17,'七格凑9 ＋ 三期均值',plan.picks)}
-    ${row(0,'斜向凑9 · 不加均值',plan.unfiltered)}
-    <p class="note">两行均按近 15 期同位置频次排序。首行另筛选含三期均值 ${plan.mean} 中任一数字的号码。回测截至第 2026343 期，历史命中率不代表下期概率。</p>
-    ${snapshot?'<p class="note">按本地记录试算。</p>':!saved?'<p class="note">按最新记录试算，尚未存档。</p>':saved.picks.join()!==plan.picks.join()?`<details><summary>本期按此前存档核对，以上为重新试算</summary><p class="note">开奖前原存档　${saved.picks.join(' · ')}</p></details>`:'<small class="ndSaved">首行 5 组已存档，开奖后自动核对。</small>'}
+  const [id,,code]=data[0],best=comparison.next(),saved=pendingPlan();
+  const head=`<section id="nextForecast" class="card" aria-label="下一期预测">
+    <div class="row adapt">${title('lab','下一期预测 · 第 '+upcomingIssue()+' 期')}<span class="tag">依据第 ${id} 期 · ${code}</span></div>`;
+  if(best?.error)return head+'<p class="note">排名暂不可用，<button class="link" onclick="comparison.start(true)">重新核对</button></p></section>';
+  if(!best)return head+'<p class="note" role="status">正在核对最近 600 期的历史排名…</p></section>';
+  const {picks,hits,tied,size}=best;
+  const same=saved&&saved.issue===best.issue&&saved.picks.join()===picks.join();
+  const note=!picks.length?'当前方法还缺本期字谜，题面同步后自动试算。':
+    same?'这 5 组与本期存档一致，开奖后自动核对。':
+    saved?'查看开奖前存档，开奖后按原存档核对。':'根据已同步的开奖记录试算。';
+  return head+`<div class="ndRow">
+    <div class="ndName"><h3>${best.name}</h3><small>近 600 期命中 ${hits} 期 · <b>${(100*hits/600).toFixed(2)}%</b></small></div>
+    ${picks.length?`<div class="forecastChips">${picks.map(s=>`<strong>${s}</strong>`).join('')}</div>`:'<span class="muted">等待本期题面</span>'}
+    </div><div class="ndRank"><span>${size} 种方法中${tied>1?'并列':''}第 1　·　第 ${best.from}–${best.through} 期</span>
+    <button class="link" onclick="comparison.showRecent()">查看近 600 期排名 ${icon('arrow')}</button></div>
+    <p class="note">${tied>1?'并列时按对比页的固定顺序取第一种。':''}${size<32?'字谜样本尚未齐全，补齐后自动重排。':''}每次开奖后按近 600 期直选命中率重排。历史命中率不代表下期概率。</p>
+    ${saved&&!same?`<details><summary>${note}</summary><p class="note">开奖前原存档　${saved.picks.join(' · ')}</p></details>`:`<small class="ndSaved">${note}</small>`}
   </section>`;
 }
 function planCard(){
@@ -2613,7 +2614,6 @@ function prepareMethods(){
     if(w!==methodWorker)return;
     w.terminate();methodWorker=null;methodError=!rows;methodData=rows;
     if(page===7)render();
-    if(page===5)document.querySelectorAll('[data-nd-rate]').forEach(el=>el.innerHTML=nextRate(+el.dataset.ndRate));
     if(page===0&&$('planScore')){
       $('planScore').innerHTML=scoreLine();
       $('planHistory').innerHTML=planHistory();
@@ -2629,6 +2629,7 @@ function methodExport(){
   download(rows,'福彩3D民间公式逐期验证',header)
 }
 function methodsPage(){
+  if(methodInput!==data)prepareMethods();
   const upcoming=nextForecastPanel();
   if(methodError)return upcoming+'<section class="card">回测读取失败，<button class="link" onclick="prepareMethods();render()">重新计算</button></section>';
   if(!methodData)return upcoming+'<section class="card">正在逐期计算 20 种组合的候选范围和命中情况…</section>';
@@ -2644,10 +2645,10 @@ function methodsPage(){
   const cell=(id,g)=>`<td>${group[g].length?`<b class="${id===best(totals[g])?'teal':''}">${rate(id,g)}</b> · ${totals[g][id]} 次`:'—'}</td>`;
   const controls=`<div class="row adapt">${title('bars','按时间分段比较')}<button class="btn" onclick="methodExport()">${icon('down')}导出全部逐期结果</button></div>`;
   const head=`<div class="compare"><section class="card">
-    ${title('trend','早期表现能延续吗？')}
+    ${title('trend','民间公式 · 固定区间回测')}
     <div class="pick-stat"><div><small>前段第一 · ${methodName(early)}</small><b>${rate(early,0)} → ${rate(early,1)}</b></div><div><small>后段第一 · ${methodName(late)}</small><b>${rate(late,0)} → ${rate(late,1)}</b></div></div>
-    <p class="note">箭头从较早的 1,735 期指向后 1,250 期。后段最高分来自同时比较 20 种方案，不能直接视为未来命中率。每期选 5 组的随机理论值是 0.50%。</p></section>
-    <section class="card latest"><div class="row"><h2>${methodName(late)}</h2><small>后段最高</small></div><div class="score">${rate(late,1)}</div>
+    <p class="note">此处统计截至第 2026343 期，箭头从前 1,735 期指向后 1,250 期。后段最高分来自同时比较 20 种方案，不能直接视为未来命中率。每期选 5 组的随机理论值是 0.50%。</p></section>
+    <section class="card latest"><div class="row"><h2>${methodName(late)}</h2><small>固定后段最高</small></div><div class="score">${rate(late,1)}</div>
     <p>后段命中 ${totals[1][late]} 次，前后合计 ${totals[2][late]} / 2,985 期（${rate(late,2)}）。</p></section></div>`;
   const ranking=`<section class="card panel">${controls}
     <p class="note panel">${rightRule}全部按此前 15 期同位置频次之和降序取前 5 组，同分优先小号。点方法名可查看公式来源、取值与命中期号。</p>
@@ -2657,7 +2658,7 @@ function methodsPage(){
   const details=`<section class="card panel" id="formulaDetails"><div class="row adapt">
   <select aria-label="民间公式" onchange="methodIndex=+this.value;render()">${opts(totals[0].map((_,i)=>[i,methodName(i)]),k)}</select>
   <div style="overflow:auto;max-width:100%">${tabs(['前段','后段','合计','新增'],methodSet,'methodSet')}</div></div>
-  <div class="ndRow ndSelected"><div class="ndName"><h3>第 ${upcomingIssue()} 期预测</h3><small>${methodName(k)} · 近 15 期频次</small></div>
+  <div class="ndRow ndSelected"><div class="ndName"><h3>所选公式试算 · ${upcomingIssue()} 期</h3><small>${methodName(k)} · 近 15 期频次</small></div>
     <div class="forecastChips">${nextPicks.map(s=>`<strong>${s}</strong>`).join('')}</div></div>
   <p class="note panel">${def[1]}${j>=4?'保留至少包含一个所取数字的号码。':''}${k>10?'同时应用原五条斜线排除条件。':''} ${j?`<a href="${methodLinks[def[2]]}" target="_blank" rel="noopener">公式原文 ↗</a>`:''}</p>
   ${n?`<div class="pick-stat"><div><small>统计区间</small><b style="font-size:15px">${rows[0].date} 至 ${rows.at(-1).date}</b></div>

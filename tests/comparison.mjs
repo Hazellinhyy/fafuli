@@ -35,6 +35,13 @@ test('32 methods and two unranked controls use pre-draw inputs only',()=>{
   assert.equal(names.length,34);
   const run=api.runStudy(input),last=run.rows.at(-1);
   const p=compute(1,last).split('.');
+  const next=api.comparison.groupsFor(0,run.next);
+  assert.equal(next[17].join(','),'353,352,355,253,350');
+  assert.equal(next[17].join(','),next[0].join(','));
+  for(const [k,v] of next.entries())if(k!==30)assert.equal(new Set(v).size,5);
+  api.setRows(input.slice(1));
+  assert.deepEqual(Array.from(api.comparison.groupsFor(0,last.predictions),g=>g.join('')),p);
+  api.setRows(input);
   assert.equal(p.length,33);
   const bank=puzzles(input.slice().reverse(),api.drawFeed.features);
   assert(bank.has('2026349'));assert.equal(bank.size,602);
@@ -56,3 +63,34 @@ test('Public fallback never persists guesses or accepts unconfirmed answers',()=
   assert.deepEqual(Object.keys(bad),['draws','features']);
   assert.throws(()=>assemble(old,[[id,'2026-12-30','123']],[],now));
 })
+
+
+test('Use only the latest 600 draws, drop the old winner and exclude controls',()=>{
+  const {winner,names}=api.comparison;
+  function row(n,wins){
+    const groups=names.map((name,k)=>wins.includes(k)?'005111222333444':'006111222333444');
+    return [String(n),'','005',groups];
+  }
+  const sample=Array.from({length:600},(_,j)=>row(j,[22,30,...(j===0?[17]:[])]));
+  assert.equal(winner(sample.slice(1)),null);
+  assert.equal(winner(sample).k,17);
+  sample.push(row(600,[2]));
+  assert.equal(winner(sample).k,2);
+  assert.equal(winner(sample).from,'1');
+  sample.push(row(601,[7]));
+  assert.equal(winner(sample).tied,2);
+  assert.equal(winner(sample).k,2);
+  sample.push(row(602,[33]),row(603,[33]));
+  assert.equal(winner(sample).k,33);
+  sample.at(-1)[3][33]=undefined;
+  assert.equal(winner(sample).size,31);
+  assert.equal(winner(sample).k,2);
+});
+test('Use the current public question for the riddle method without a future answer',()=>{
+  const {puzzles}=api.comparison;
+  const features=new Map(api.drawFeed.features);
+  assert.equal(puzzles(input.slice().reverse(),features,'2026350').get('2026350'),undefined);
+  features.set('2026350',[20013,20108]);
+  const picks=puzzles(input.slice().reverse(),features,'2026350').get('2026350');
+  assert.match(picks,/^\d{15}$/);
+});

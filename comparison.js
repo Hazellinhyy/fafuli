@@ -7,13 +7,16 @@ const comparison=(()=>{
   const rankedIds=names.map((_,k)=>k).filter(k=>k!==random&&k!==auto);
   const cache=[];
   // Pick lists are computed with data[i] as the newest draw, not the target at i-1.
-  function compute(i,study){
+  function groupsFor(i,predictions){
     const prior=data.slice(i,i+15);
     const f=formulaStudy(prior,true).picks;
     const sheet=finalSheet.generate(i);
-    const groups=[...f,...learned.map(k=>study.predictions[k]),pairTest.predict(i).picks,
+    return [...f,...learned.map(k=>predictions?.[k]),pairTest.predict(i).picks,
       ranked(i,numbers.filter(filterFor(data[i][2],[1,0,0]))),ranked(i,numbers),
       combine.make(i,0,5).picks.map(v=>v.s),sheet.straight.split(' ').slice(0,5),sheet.pair.split(' ').slice(0,5)];
+  }
+  function compute(i,study){
+    const groups=groupsFor(i,study.predictions);
     if(study.issue!==data[i-1][0]||groups.length!==riddle||groups.some((group,k)=>
       (k!==auto&&group.length!==5)||new Set(group).size!==group.length||group.some(s=>!/^\d{3}$/.test(s))))throw Error('Invalid comparison row');
     return groups.map(g=>g.join('')).join('.');
@@ -24,7 +27,7 @@ const comparison=(()=>{
   }
   // All puzzle features are either embedded history or public character IDs.
   // Score first, then learn the real result. Missing questions remain missing.
-  function puzzles(rows,features){
+  function puzzles(rows,features,nextId){
     const seed=new Map(riddleSeed.samples.map(([id,chars])=>[id,chars]));
     const answers=new Map(),model=puzzleModel();let seen=0;
     for(const [id,,s] of rows){
@@ -33,6 +36,8 @@ const comparison=(()=>{
       if(seen++>=100)answers.set(id,model.rank(chars).codes.join(''));
       model.train(chars,s);
     }
+    if(nextId&&features.has(nextId)&&!answers.has(nextId))
+      answers.set(nextId,model.rank(features.get(nextId)).codes.join(''));
     return answers;
   }
   const list=s=>s?.match(/\d{3}/g)||[];
@@ -48,16 +53,35 @@ const comparison=(()=>{
   }
   const ranges={all:['近600期',-600],learn:['前400期',-600,-200],hold:['后200期',-200],last:['近100期',-100],long:['全部',0]};
   let rows=[],key='',generation=0,failed=false,worker=null;
+  let nextResult=null;
+  // The rolling ranking is independent of the comparison page's selected date tab.
+  function winner(history){
+    const window=history.slice(-600);
+    if(window.length!==600)return null;
+    const {order,counts}=score(window);
+    const k=order[0],hits=counts[k];
+    return {k,hits,from:window[0][0],through:window.at(-1)[0],size:order.length,
+      tied:order.filter(id=>counts[id]===hits).length};
+  }
+  function next(){
+    if(failed)return {error:true};
+    if(!nextResult||nextResult.through!==data[0]?.[0]||nextResult.issue!==upcomingIssue())return null;
+    return nextResult;
+  }
+  function waitingForPuzzle(){
+    return !!nextResult&&nextResult.k===riddle&&!nextResult.picks.length&&nextResult.issue===upcomingIssue();
+  }
   function notify(){
+    if((page===5||page===7)&&$('nextForecast'))$('nextForecast').outerHTML=nextForecastPanel();
     if(page===14&&$('comparison'))$('comparison').innerHTML=content();
     if(page===0&&$('comparisonLink'))$('comparisonLink').innerHTML=teaser();
   }
   function learnedRows(input){
-    if(studyInput===input&&studyData)return Promise.resolve(studyData.rows);
+    if(studyInput===input&&studyData)return Promise.resolve(studyData);
     return new Promise((resolve,reject)=>{
       const url=URL.createObjectURL(new Blob([studyWorkerSource(runStudy)],{type:'text/javascript'}));
       const w=worker=new Worker(url);URL.revokeObjectURL(url);
-      w.onmessage=e=>{w.terminate();if(worker===w)worker=null;resolve(e.data.rows)};
+      w.onmessage=e=>{w.terminate();if(worker===w)worker=null;resolve(e.data)};
       w.onerror=()=>{w.terminate();reject(Error('Study unavailable'))};
       w.postMessage(input);
     });
@@ -71,15 +95,16 @@ const comparison=(()=>{
     if(key===target&&!force)return;
     key=target;const job=++generation;
     if(worker){worker.terminate();worker=null}
-    failed=false;
+    failed=false;nextResult=null;
     if(rows.at(-1)?.[0]!==input[0][0])rows=[];
     notify();
     try{
       const history=input.slice().reverse(),section=history.slice(1750);
-      let cut=0;
+      let cut=0,learner=null;
       while(cut<cache.length&&cut<section.length&&cache[cut][0]===section[cut][0]&&cache[cut][1]===section[cut][2])cut++;
       if(cut<section.length){
-        const study=await learnedRows(input);
+        learner=await learnedRows(input);
+        const study=learner.rows;
         if(job!==generation||input[0][0]!==data[0][0])return;
         cache.length=cut;
         for(let j=cut;j<section.length;j++){
@@ -89,9 +114,20 @@ const comparison=(()=>{
           if(job!==generation||input[0][0]!==data[0][0])return;
         }
       }
-      const bank=puzzles(history,features);
+      const issue=upcomingIssue(),bank=puzzles(history,features,issue);
       rows=section.map(([id,date,win],j)=>[id,date,win,[...cache[j][2].split('.'),bank.get(id)]]);
-      if(rows.slice(-600).some(r=>!r[3][riddle]))drawFeed.check();
+      const lead=winner(rows);
+      if(lead){
+        if(!learner&&lead.k>=21&&lead.k<21+learned.length){
+          learner=await learnedRows(input);
+          if(job!==generation||input[0][0]!==data[0][0])return;
+        }
+        const picks=lead.k===riddle?list(bank.get(issue)):groupsFor(0,learner?.next)[lead.k];
+        if((lead.k!==riddle||picks.length)&&
+            (picks.length!==5||new Set(picks).size!==5||picks.some(x=>!/^\d{3}$/.test(x))))throw Error('Invalid next picks');
+        nextResult={...lead,issue,name:label(lead.k),picks};
+      }
+      if(rows.slice(-600).some(r=>!r[3][riddle])||waitingForPuzzle())drawFeed.check();
     }catch(e){if(job===generation){failed=true;console.error('Comparison unavailable',e.message)}}
     finally{if(job===generation){offset=0;notify()}}
   }
@@ -161,5 +197,6 @@ const comparison=(()=>{
     else{offset=0;if(v[0]==='f')filter=+v[1];else{range=v;filter=0}}
     notify();
   }
-  return {start,view,teaser,pick,change,build,compute,score,puzzles,names};
+  function showRecent(){range="all";expanded=true;filter=offset=0;left=next()?.k??17;go(14)}
+  return {showRecent,start,view,teaser,pick,change,build,compute,score,puzzles,names,next,waitingForPuzzle,winner,groupsFor};
 })();
