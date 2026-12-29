@@ -1,0 +1,165 @@
+// Same 32 methods as the original report, plus two unranked controls.
+const comparison=(()=>{
+  const learned=[1,2,3,4,6,7];
+  const names=[...Array.from({length:21},(_,i)=>methodName(i)),...learned.map(i=>studyNames[i]),
+    '七格＋三向红线','凑9实验室默认','近15期同位频次','自动合成（开奖重算）','最后预测·直选前五','最后预测·对子前五','太湖字谜'];
+  const random=names.indexOf('随机抽取'),auto=names.indexOf('自动合成（开奖重算）'),riddle=names.length-1;
+  const rankedIds=names.map((_,k)=>k).filter(k=>k!==random&&k!==auto);
+  const cache=[];
+  // Pick lists are computed with data[i] as the newest draw, not the target at i-1.
+  function compute(i,study){
+    const prior=data.slice(i,i+15);
+    const f=formulaStudy(prior,true).picks;
+    const sheet=finalSheet.generate(i);
+    const groups=[...f,...learned.map(k=>study.predictions[k]),pairTest.predict(i).picks,
+      ranked(i,numbers.filter(filterFor(data[i][2],[1,0,0]))),ranked(i,numbers),
+      combine.make(i,0,5).picks.map(v=>v.s),sheet.straight.split(' ').slice(0,5),sheet.pair.split(' ').slice(0,5)];
+    if(study.issue!==data[i-1][0]||groups.length!==riddle||groups.some((group,k)=>
+      (k!==auto&&group.length!==5)||new Set(group).size!==group.length||group.some(s=>!/^\d{3}$/.test(s))))throw Error('Invalid comparison row');
+    return groups.map(g=>g.join('')).join('.');
+  }
+  function build(){
+    const study=runStudy(data).rows;
+    return study.map((row,j)=>[row.issue,row.s,compute(study.length-j,row)]);
+  }
+  // All puzzle features are either embedded history or public character IDs.
+  // Score first, then learn the real result. Missing questions remain missing.
+  function puzzles(rows,features){
+    const seed=new Map(riddleSeed.samples.map(([id,chars])=>[id,chars]));
+    const answers=new Map(),model=puzzleModel();let seen=0;
+    for(const [id,,s] of rows){
+      const chars=seed.get(id)||features.get(id);
+      if(!chars)continue;
+      if(seen++>=100)answers.set(id,model.rank(chars).codes.join(''));
+      model.train(chars,s);
+    }
+    return answers;
+  }
+  const list=s=>s?.match(/\d{3}/g)||[];
+  const hit=(row,k)=>list(row[3][k]).includes(row[2]);
+  function score(rows){
+    const counts=names.map(()=>0);
+    for(const row of rows)for(let k=0;k<names.length;k++){
+      if(row[3][k]==null)counts[k]=null;
+      else if(counts[k]!=null&&hit(row,k))counts[k]++;
+    }
+    const order=rankedIds.filter(k=>counts[k]!=null).sort((a,b)=>counts[b]-counts[a]||a-b);
+    return {counts,order};
+  }
+  const ranges={all:['近600期',-600],learn:['前400期',-600,-200],hold:['后200期',-200],last:['近100期',-100],long:['全部',0]};
+  let rows=[],key='',generation=0,failed=false,worker=null;
+  function notify(){
+    if(page===14&&$('comparison'))$('comparison').innerHTML=content();
+    if(page===0&&$('comparisonLink'))$('comparisonLink').innerHTML=teaser();
+  }
+  function learnedRows(input){
+    if(studyInput===input&&studyData)return Promise.resolve(studyData.rows);
+    return new Promise((resolve,reject)=>{
+      const url=URL.createObjectURL(new Blob([studyWorkerSource(runStudy)],{type:'text/javascript'}));
+      const w=worker=new Worker(url);URL.revokeObjectURL(url);
+      w.onmessage=e=>{w.terminate();if(worker===w)worker=null;resolve(e.data.rows)};
+      w.onerror=()=>{w.terminate();reject(Error('Study unavailable'))};
+      w.postMessage(input);
+    });
+  }
+  async function start(force=false){
+    if(data.length<3000||bookRoute()||page===12||page===13)return;
+    const input=data,features=drawFeed.features;
+    // The public fallback and the signed-in endpoint can deliver the same
+    // draw in either order. Their array identities are not a new generation.
+    const target=input[0][0]+'|'+input.map(r=>r[2]).join('')+'|'+features.size;
+    if(key===target&&!force)return;
+    key=target;const job=++generation;
+    if(worker){worker.terminate();worker=null}
+    failed=false;
+    if(rows.at(-1)?.[0]!==input[0][0])rows=[];
+    notify();
+    try{
+      const history=input.slice().reverse(),section=history.slice(1750);
+      let cut=0;
+      while(cut<cache.length&&cut<section.length&&cache[cut][0]===section[cut][0]&&cache[cut][1]===section[cut][2])cut++;
+      if(cut<section.length){
+        const study=await learnedRows(input);
+        if(job!==generation||input[0][0]!==data[0][0])return;
+        cache.length=cut;
+        for(let j=cut;j<section.length;j++){
+          const [id,,win]=section[j];
+          cache.push([id,win,compute(section.length-j,study[j])]);
+          if(j%4===0)await new Promise(r=>setTimeout(r,0));
+          if(job!==generation||input[0][0]!==data[0][0])return;
+        }
+      }
+      const bank=puzzles(history,features);
+      rows=section.map(([id,date,win],j)=>[id,date,win,[...cache[j][2].split('.'),bank.get(id)]]);
+      if(rows.slice(-600).some(r=>!r[3][riddle]))drawFeed.check();
+    }catch(e){if(job===generation){failed=true;console.error('Comparison unavailable',e.message)}}
+    finally{if(job===generation){offset=0;notify()}}
+  }
+  const label=k=>k===17?'七格凑9＋三期均值':names[k];
+  const text=(ids,n=2)=>ids.slice(0,n).map(label).join('、')+(ids.length>n?'等 '+ids.length+' 种':'');
+  function highlight(){
+    const period=rows.slice(-600),{counts,order}=score(period),best=counts[order[0]];
+    return {best,leaders:order.filter(k=>counts[k]===best),size:order.length};
+  }
+  function teaser(){
+    const {best,leaders,size}=rows.length?highlight():{};
+    const note=failed?'计算未完成，点击重试':!rows.length?'正在逐期核对…':
+      '近600期最高命中 '+best+' 期 · '+text(leaders)+(size<32?' · 字谜待补':'');
+    return `<button class="cmpLink" onclick="go(14)"><span>32种算法对比 <small>截至 ${data[0][0]} 期</small></span><span>${note} ${icon('arrow')}</span></button>`;
+  }
+  let range='all',left=17,right=31,filter=0,offset=0,expanded=false;
+  const button=(s,action,on=false)=>`<button type="button" aria-pressed="${on}" onclick="comparison.change('${action}')">${s}</button>`;
+  function content(){
+    if(failed)return `<section class="card">计算未完成，未显示旧排名。<button class="btn" onclick="comparison.start(true)">重新计算</button></section>`;
+    if(!rows.length)return `<section class="card" role="status">正在核对截至第 ${data[0][0]} 期的记录…</section>`;
+    const [title,from,to]=ranges[range],part=rows.slice(from,to),n=part.length;
+    const {counts,order}=score(part),top=counts[order[0]],leaders=order.filter(k=>counts[k]===top);
+    const pct=x=>(100*x/n).toFixed(2)+'%';
+    const all=order.concat([random,auto]);
+    if(!all.includes(left))left=17;
+    if(!all.includes(right)||left===right)right=left===31?17:31;
+    const options=side=>all.map(k=>`<option value="${k}" ${k===side?'selected':''}>${label(k)}</option>`).join('');
+    const missing=part.filter(r=>!r[3][riddle]);
+    const tally=[0,0,0,0];
+    const matches=part.slice().reverse().filter(r=>{
+      const outcome=Number(hit(r,left))+2*Number(hit(r,right));tally[outcome]++;
+      return filter===4||(filter===0?outcome!==0:outcome===filter);
+    });
+    const codes=(r,k)=>list(r[3][k]).map(s=>`<span class="${s===r[2]?'cmpHit':''}">${s}</span>`).join('')||'无输出';
+    const newer=rows.at(-1);
+    return `<section class="card cmpHead">
+      <div class="row"><h2>${n} 期排名 · ${order.length} 种方法</h2><small>最新开奖　${newer[0]} 期　${newer[2]}</small></div>
+      <h3>${text(leaders)}${leaders.length>1?' 并列第一':''}</h3>
+      <p>命中 <strong>${top}</strong> 期　·　${pct(top)}　·　每期 5 组，三位顺序全中</p>
+      <div class="cmpTabs">${Object.entries(ranges).map(([k,[name]])=>button(k==='long'?'全部 '+rows.length+' 期':name,k,k===range)).join('')}</div>
+      <p class="note">${part[0][0]} – ${part.at(-1)[0]} 期　·　${part[0][1]} 至 ${part.at(-1)[1]}</p>
+      ${missing.length?`<p class="note">${range==='long'?'早期缺少字谜样本，长区间单列其余 31 种。':'太湖字谜缺 '+missing.length+' 期题面（含第 '+missing.at(-1)[0]+' 期），补齐后自动参评。'}</p>`:''}
+      <div class="cmpTable"><table><thead><tr><th>排名</th><th>方法</th><th>命中</th><th>命中率</th></tr></thead><tbody>
+      ${(expanded?order:order.slice(0,8)).map(k=>`<tr class="${k===left?'cmpChosen':''}"><td>${order.findIndex(i=>counts[i]===counts[k])+1}</td><td><button onclick="comparison.pick(0,${k},true)">${label(k)}</button></td><td><b>${counts[k]}</b></td><td>${pct(counts[k])}</td></tr>`).join('')}
+      </tbody></table></div>
+      <div class="cmpTabs">${button(expanded?'收起排名':'展开全部 '+order.length+' 种方法','more')}</div>
+      <p class="note">固定随机对照命中 ${counts[random]} 期，自动合成命中 ${counts[auto]} 期。自动合成有 ${part.filter(r=>list(r[3][auto]).length<5).length} 期不足 5 组，两项均不计排名。</p>
+    </section><section class="card panel" id="cmpDetails">
+      <h2>逐期核对</h2><div class="cmpPair">${[left,right].map((v,j)=>`<label>${j?'乙':'甲'}<select onchange="comparison.pick(${j},+this.value)">${options(v)}</select></label>`).join('')}</div>
+      <p>甲命中 ${counts[left]} 期，乙命中 ${counts[right]} 期，共同命中 ${tally[3]} 期。</p>
+      <div class="cmpTabs">${['任一命中 '+(n-tally[0]),'甲独中 '+tally[1],'乙独中 '+tally[2],'共同命中 '+tally[3],'全部 '+n].map((v,k)=>button(v,'f'+k,k===filter)).join('')}</div>
+      <div class="cmpTable cmpAudit"><table><thead><tr><th>期号</th><th>实开</th><th>甲 · 候选</th><th>乙 · 候选</th></tr></thead><tbody>
+      ${matches.slice(offset,offset+10).map(r=>`<tr><td>${r[0]}<small>${r[1]}</small></td><td><b>${r[2]}</b></td><td>${codes(r,left)}</td><td>${codes(r,right)}</td></tr>`).join('')}
+      </tbody></table></div>
+      <div class="cmpTabs">${offset?button('上一页','prev'):''}<small>${matches.length?(offset+1)+' – '+Math.min(offset+10,matches.length)+' / '+matches.length+' 期':'没有符合条件的记录'}</small>${offset+10<matches.length?button('下一页','next'):''}</div>
+      <details><summary>回测口径</summary><p class="note">前 400 期与后 200 期随最近 600 期滚动。长区间从 2023148 期算起。各方法只用当期以前的开奖，字谜另用当期题面，先出结果再学习。原首页五组与七格凑9＋三期均值合并，斜向凑9与凑9＋频次合并。最后预测只取公式生成的直选或对子前 5 组，不使用手填清单。每期最多计 1 次。若 000 到 999 独立等可能，5 个不同号码的单期命中率为 0.5%。历史排名不代表未来概率。</p></details>
+    </section>`;
+  }
+  function view(){return `<div id="comparison">${content()}</div>`}
+  function pick(side,k,scroll){
+    if(side){if(left===k)left=right;right=k}else{if(right===k)right=left;left=k}
+    filter=offset=0;notify();if(scroll)$('cmpDetails').scrollIntoView({block:'start'});
+  }
+  function change(v){
+    if(v==='next'||v==='prev')offset+=v==='next'?10:-10;
+    else if(v==='more')expanded=!expanded;
+    else{offset=0;if(v[0]==='f')filter=+v[1];else{range=v;filter=0}}
+    notify();
+  }
+  return {start,view,teaser,pick,change,build,compute,score,puzzles,names};
+})();

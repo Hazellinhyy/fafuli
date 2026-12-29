@@ -4,6 +4,6 @@
   "type": "module",
   "scripts": {
     "build": "node build.mjs",
-    "test": "node build.mjs && node --test tests/cloud.mjs tests/mainland.mjs tests/trial.mjs tests/cashbook.mjs tests/riddles.mjs tests/final-sheet.mjs && python -B -m unittest discover -s tests"
+    "test": "node build.mjs && node --test tests/cloud.mjs tests/mainland.mjs tests/trial.mjs tests/cashbook.mjs tests/riddles.mjs tests/final-sheet.mjs tests/comparison.mjs && python -B -m unittest discover -s tests"
   }
 }

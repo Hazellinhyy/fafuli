@@ -1,3 +1,4 @@
+import {bundle} from '../build-comparison.mjs';
 // Build a Creght source tree outside both Git checkouts. Never copy local account or archive files.
 import {readFileSync,writeFileSync,existsSync,mkdirSync} from 'node:fs';
 import {resolve,dirname} from 'node:path';
@@ -35,19 +36,22 @@ const recent=JSON.parse(load('creght/recent.json')).filter(r=>r[0]>base[0][0]);
 if(recent.some((r,i)=>!Array.isArray(r)||r.length!==3||!r.every(v=>typeof v==='string')||
     !/^\d{7}$/.test(r[0])||!/^\d{4}-\d\d-\d\d$/.test(r[1])||!/^\d{3}$/.test(r[2])||
     (i>0&&r[0]>=recent[i-1][0])))throw Error('Invalid recent public results');
-const js=['app.js','book-entry.js','cashbook.js','riddle-seed.js','riddles.js','final-sheet.js'].map(load).join('\n')
+const js=bundle(load,!process.argv[2])
   .replace("const puzzleAPI='/riddles';","const puzzleAPI='/func/handan.puzzles';")
   .replace("const articleAPI='';","const articleAPI='/func/handan.latest';")
   .replace('const publicDraws=[];',()=>`const publicDraws=${JSON.stringify(recent.concat(base))};`)
   .replaceAll("readJSON('/state')","readJSON('/func/results.state')")
   .replaceAll("readJSON('/status')","readJSON('/func/results.status')")
-  .replace("fetch(route,{cache:'no-store'})","fetch(route,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',cache:'no-store'})")
+  .replace("fetch(route,{cache:'no-store',signal:AbortSignal.timeout(15000)})","fetch(route,{method:'POST',headers:{'Content-Type':'application/json'},body:'{}',cache:'no-store',signal:AbortSignal.timeout(15000)})")
   .replace("fetch('/sync',{method:'POST'})","fetch('/func/results.sync',{method:'POST',headers:{'Content-Type':'application/json'},body:'{}'})");
 if(!process.argv[2]){
   save('public/research.js',js);
   const standalone=app.replace(/<div class="status"><form.*?<\/form><\/div>/,'<div class="status">离线版</div>')
     .replace('<script src="app.js"></script>',()=>'<script data-offline="yes">if(!location.hash)history.replaceState(null,"","#accounts");</script>\n<script data-offline="yes">'+js+'</script>');
   save('offline.html',standalone);
+  save('comparison.html',standalone.replace('history.replaceState(null,"","#accounts")','history.replaceState(null,"","#compare")')
+    .replace('<script data-offline="yes">'+js.slice(0,10),'<script data-offline="yes" data-report="yes">'+js.slice(0,10))
+    .replace(/<title>[^<]*<\/title>/,'<title>福彩3D · 32种算法对比</title>'));
   save('portable/字谜试算.html',standalone.replace('history.replaceState(null,"","#accounts")','history.replaceState(null,"","#riddles")')
     .replace('<script data-offline="yes">','<script id="puzzle-feed"></script>\n<script data-offline="yes">'));
   save('portable/riddle_source.py',load('riddle_source.py'));

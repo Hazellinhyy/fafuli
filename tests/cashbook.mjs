@@ -99,7 +99,7 @@ test('Ledger direct links reuse cached draws without API calls before the schedu
       document:{...events,getElementById:id=>({nav,main})[id]},setInterval:fn=>{poll=fn},
       fetch:()=>{network++;return new Promise(()=>{})}};
     const page=source('app.js').replace('const publicDraws=[];',`const publicDraws=[['2026345','${now}','353']];`);
-    runInNewContext(page+'\n'+core,context);
+    runInNewContext(page+'\n'+core+'\n'+source('final-sheet.js')+'\n'+source('draw-feed.js'),context);
     await new Promise(resolve=>setImmediate(resolve));
     await poll();
     assert.equal(network,0);

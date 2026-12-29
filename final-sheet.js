@@ -87,12 +87,17 @@ const finalSheet=(()=>{
     places.forEach((key,p)=>{result[key]=top(count(digits,(s,d)=>s[p]===d),6)});
     return result;
   }
-  let selected='',mode='',collapsed=false,current;
+  let selected='',mode='',collapsed=false,current,latest='';
+  function follow(){
+    selected='';mode='auto';collapsed=false;
+  }
   function saved(id){
     try{return parse(JSON.parse(localStorage.getItem(storage(id)))).sheet}catch{return null}
   }
   function selectSource(){
     const next=upcomingIssue();
+    if(latest&&latest!==next)follow();
+    latest=next;
     const recent=data.slice(0,Math.min(30,Math.max(0,data.length-15))).map(r=>r[0]);
     const ids=new Set([next,...recent,exampleId]);
     // Older saved sheets remain accessible after leaving the 30-draw window.
@@ -113,7 +118,8 @@ const finalSheet=(()=>{
     if(manual)variants.push(['saved','本机保存']);
     if(original)variants.push(['input','原始清单']);
     if((id===next||i>0)&&data.length-i>=15)variants.push(['auto','公式试算']);
-    const source=variants.find(v=>v[0]===mode)||variants[0];
+    const preferred=mode||(id===next&&next!=='2026348'?'auto':'');
+    const source=variants.find(v=>v[0]===preferred)||variants[0];
     const sheet=source[0]==='auto'?generate(i):source[0]==='input'?original:manual;
     return {id,sheet,next,choices,variants,source};
   }
@@ -136,7 +142,8 @@ const finalSheet=(()=>{
         <button class="btn primary" onclick="finalSheet.copy()"><svg class="ico" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" aria-hidden="true"><rect x="8" y="8" width="13" height="13" rx="2"/><path d="M15 5V4a1 1 0 0 0-1-1H4a1 1 0 0 0-1 1v10a1 1 0 0 0 1 1h1"/></svg>复制全文</button></div>
         <button class="fsFold" aria-label="${collapsed?'展开':'收起'}最后预测" aria-expanded="${!collapsed}" aria-controls="fsBody" onclick="finalSheet.toggle()"><svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><path d="M6 15l6-6 6 6"/></svg></button>
       </div>
-      <div id="fsBody" ${collapsed?'hidden':''}>
+      ${id!==next?`<button class="btn cmpBack" onclick="finalSheet.choose('${next}')">回到最新 · 第 ${next} 期</button>`:''}
+      <div id="fsBody"  ${collapsed?'hidden':''}>
         <div class="fsGrid"><div class="fsOverview">
           <div class="fsLead"><div><span>独胆</span><b>${s.one}</b></div>
             <div><span>双胆</span><div class="fsDoubles">${s.two.split(' ').map(v=>`<b>${v}</b>`).join('')}</div></div></div>
@@ -196,6 +203,6 @@ const finalSheet=(()=>{
       const input=el.querySelector('textarea');input.value=text;input.focus();input.select();
     }
   }
-  return {view,copy,edit,choose(id){selected=id===upcomingIssue()?'':id;mode='';collapsed=false;paint()},
+  return {view,copy,edit,generate,follow,choose(id){selected=id===upcomingIssue()?'':id;mode='';collapsed=false;paint()},
     source(key){mode=key;collapsed=false;paint()},toggle(){collapsed=!collapsed;paint()}};
 })();

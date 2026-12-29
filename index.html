@@ -1119,6 +1119,40 @@ header nav{gap:clamp(10px,1.25vw,18px)}
   .fsDoubles{gap:4px}
   .fsDialog{padding:12px}
 }
+
+#nav{min-width:0;overflow-x:auto;gap:0 12px;justify-content:center} @media(max-width:760px){#nav{gap:0 8px}#nav button{font-size:clamp(11px,3.1vw,14px)}}#nav button{white-space:nowrap;flex:none}
+.cmpLink,.cmpPair,.cmpTabs,.cmpLink>span{display:flex;align-items:center;gap:10px;flex-wrap:wrap}
+.cmpLink{border:1px solid #c7e6dd;background:#eff9f5;color:#12594b;border-radius:14px;width:100%;padding:13px 18px;margin-bottom:16px;justify-content:space-between;text-align:left;font-size:14px}
+.cmpLink:hover{background:#e0f3eb}.cmpLink>span:first-child{font-size:16px;font-weight:bold}.cmpLink small{font-weight:400;color:#3d6a60;font-size:13px}
+.cmpNotice{padding:12px 15px;color:#82531e;background:#fff5df;border-radius:12px;margin-bottom:14px;line-height:1.6;font-size:14px}
+.cmpBack{margin-top:10px}.cmpHead h3{color:#0a6452;font-size:25px;line-height:1.45;margin:16px 0 5px}
+#comparison .row{flex-wrap:wrap;gap:8px}#comparison p{line-height:1.7;margin:6px 0 0}#comparison small{color:#4d6866}
+.cmpPair,.cmpTabs{margin:16px 0}.cmpTabs{gap:7px}
+.cmpPair label{display:flex;align-items:center;gap:10px;font-weight:700;color:#175c51;flex:1 1 240px}
+.cmpPair select{flex:1;min-width:0;color:var(--ink);font-weight:400}
+.cmpTabs button{color:#2f5d55;font-size:14px;border:1px solid #cfdfda;border-radius:9px;padding:8px 14px;min-height:38px}
+.cmpTabs button[aria-pressed=true]{color:white;background:#086650;border-color:#086650}
+.cmpTabs button[aria-pressed=false]:hover{background:var(--pale)}
+.cmpTable{margin-top:16px;overflow:auto;border:1px solid var(--line);border-radius:12px}
+.cmpTable :is(td,th){background:transparent;color:var(--ink);font-size:15px;border-right:none;position:static;white-space:normal;text-align:left;height:auto;line-height:1.55;padding:10px 15px}
+.cmpTable th{background:#f1f7f5;color:#516966;font-size:14px}
+.cmpTable td:nth-child(n+3),.cmpTable th:nth-child(n+3){text-align:right}
+.cmpTable tbody tr:last-child td{border-bottom:0}.cmpTable tbody tr.cmpChosen{background:#e5f6f0}
+.cmpTable button{font-size:inherit;line-height:1.5;color:#076c55;text-align:left;font-weight:600}
+.cmpTable button:hover{text-decoration:underline}
+#cmpDetails{scroll-margin-top:12px}.cmpAudit small{display:block;font-size:12px}
+.cmpAudit :is(th,td):nth-child(n+3){text-align:left}.cmpAudit td span{font:16px/1.6 Consolas,monospace;display:inline-block;letter-spacing:1px;border-radius:5px;margin:1px 4px 1px 0;padding:1px 6px}
+.cmpHit{background:#086650;color:#fff}
+@media(max-width:720px){
+.cmpLink{padding:11px 13px;gap:6px;font-size:13px}.cmpLink>span{gap:5px}.cmpLink>span:first-child{font-size:15px;gap:10px}
+.cmpHead h3{font-size:21px}.cmpHead h2,#cmpDetails h2{font-size:18px}.cmpTabs{gap:5px;margin:12px 0}
+.cmpTabs button{font-size:13px;padding:7px 9px}.cmpHead>.cmpTabs{gap:5px}.cmpHead>.cmpTabs:nth-child(4){display:grid;grid-template-columns:repeat(6,1fr)}.cmpHead>.cmpTabs:nth-child(4) button{grid-column:span 2;padding:7px 1px}.cmpHead>.cmpTabs:nth-child(4) button:nth-child(n+4){grid-column:span 3}
+.cmpTable :is(th,td){font-size:13px;padding:9px 6px}.cmpTable :is(th,td):nth-child(2){max-width:140px}
+.cmpAudit table{table-layout:fixed}.cmpAudit :is(th,td){font-size:12px;padding:7px 3px}
+.cmpAudit th:first-child{width:71px}.cmpAudit th:nth-child(2){width:34px}.cmpAudit small{font-size:10px}
+.cmpAudit td span{letter-spacing:0;font-size:12px;padding:1px 3px;margin:1px}.cmpPair{margin:12px 0}
+}
+
 </style>
 <header><div class="wrap">
 <div class="brand"><svg width="36" height="36" viewBox="0 0 36 36" fill="none"><rect width="36" height="36" rx="11" fill="#00866b"/><g fill="white"><circle cx="10" cy="11" r="3.2"/><circle cx="26" cy="25" r="3.2"/><path d="M7.7 23.2L23.6 8.7C27 5.6 31 10.5 27.9 13.3L12.1 27.8C8.7 30.8 4.6 26 7.7 23.2"/></g><circle cx="18" cy="18" r="2.1" fill="#00866b"/></svg>数迹<em>福彩 3D</em></div>

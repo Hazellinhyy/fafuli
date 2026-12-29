@@ -24,6 +24,7 @@ const pages=['数据总览','凑9实验室','历史回测','开奖记录','自�
 const digits=s=>Array.from(s,Number);
 pages.push('字谜试算');
 keys.push('riddles');
+pages.push('32种算法对比');keys.push('compare');
 const puzzleAPI='/riddles';
 const sum=s=>digits(s).reduce((a,b)=>a+b,0);
 const span=s=>Math.max(...s)-Math.min(...s);
@@ -74,6 +75,7 @@ function tabs(names,selected,key){
 function opts(items,val){return items.map(([k,s])=>`<option value="${k}" ${k===val?'selected':''}>${s}</option>`).join('')}
 const bookRoute=()=>['#accounts','#localbook','#forecast'].includes(globalThis.location?.hash);
 const offlineFile=document.currentScript?.dataset?.offline==='yes';
+const reportFile=document.currentScript?.dataset?.report==='yes';
 const publicDraws=[]; // Populated only in builds with a public draw snapshot.
 const articleAPI=''; // Set by the hosted builds. No network calls in the standalone file.
 const handan=(()=>{
@@ -148,7 +150,7 @@ let lastPage=0,snapshot=false,opening=false,loadError='';
 function render(){
   ink.release();
   page=bookRoute()?11:Math.max(0,keys.indexOf(location.hash.slice(1)));
-  $('nav').innerHTML=[0,11,4,13,12,7,6,5,1,2,3].map(i=>`<button class="${i===page||i===5&&[8,9,10].includes(page)?'on':''}" onclick="go(${i})">${pages[i]}</button>`).join('');
+  $('nav').innerHTML=[0,14,11,4,13,12,7,6,5,1,2,3].map(i=>`<button class="${i===page||i===5&&[8,9,10].includes(page)?'on':''}" onclick="go(${i})">${pages[i]}</button>`).join('');
   if(page===13){riddles.open();return}
   if(page===12){$('main').innerHTML=handan.view();handan.check();return}
   if(page===11){
@@ -169,6 +171,8 @@ function render(){
   subtitles.push('对照手写表与第 2026315–2026343 期的开奖数据。只列出与取数或标线规则有分歧的记录。');
   subtitles.push('把斜向凑 9、三期均值和右侧八区合在一起，再按近 15 期位置频次排序。');
   subtitles.push('两种方法每期各选 5 组。百、十、个位与实开顺序完全一致才算命中。');
+  subtitles[14]='截至第 '+data[0][0]+' 期 · 随开奖滚动核对';
+  if(page===0||page===14)comparison.start();
   if(snapshot)subtitles[page]='本地数据截至第 '+data[0][0]+' 期　·　'+subtitles[page];
   $('main').innerHTML=`<div class="row top"><div><h1>${pages[page]}</h1><p class="muted">${subtitles[page]}</p></div>
   <div class="tools">${page===0||page===2?`<select aria-label="统计区间" onchange="count=+this.value;render()">${opts([7,15,30,50,100,200].filter(n=>n+15<=data.length).map(n=>[n,'近 '+n+' 期']),count)}</select>`:''}
@@ -182,7 +186,8 @@ function render(){
   ${page===8?'<button class="btn" onclick="ledger.enter()">回到凑 9 小表</button><button class="btn" onclick="ledger.csv()">导出分歧</button>':''}
   ${page===10?'<button class="btn" onclick="ledger.enter()">回到右图</button>':''}
   ${page===5?'<button class="btn" onclick="go(10)">七格＋三向回测</button>':''}
-  ${offlineFile?'':`<button class="btn primary" onclick="syncDraws()" ${busy?'disabled':''}>${icon('sync')}${busy?'同步中…':'同步开奖'}</button>`}</div></div>`+[home,lab,test,historyPage,diagonal,prediction,study,methodsPage,ledger.audit,combine.show,pairTest.view][page]();
+  ${offlineFile?'':`<button class="btn primary" onclick="syncDraws()" ${busy?'disabled':''}>${icon('sync')}${busy?'同步中…':'同步开奖'}</button>`}</div></div><div id="drawNotice">${drawNotice()}</div>`+
+    (page===14?comparison.view():[home,lab,test,historyPage,diagonal,prediction,study,methodsPage,ledger.audit,combine.show,pairTest.view][page]());
   if(page===9)combine.mount();
   if(page===0)draw();
   if(page===4){trialEditor.refresh();linkPath();focusCell();ink.mount();ledger.mount()}
@@ -201,7 +206,7 @@ function currentSimulation(){
 }
 const settledPlans=()=>plans.filter(p=>p.win);
 async function readJSON(route){
-  const r=await fetch(route,{cache:'no-store'});
+  const r=await fetch(route,{cache:'no-store',signal:AbortSignal.timeout(15000)});
   if(r.status===401&&!publicDraws.length)location.replace('/login');
   const body=await r.json().catch(()=>null);
   if(!r.ok||!body||body.code===402)throw Object.assign(Error(route),{status:body?.code===402?402:r.status});
@@ -210,24 +215,39 @@ async function readJSON(route){
 async function loadState(){
   const {draws,plans:records,...status}=await readJSON('/state');
   if(!Array.isArray(draws)||!draws.length||!Array.isArray(records))throw Error('Invalid draw response');
-  const changed=snapshot||JSON.stringify(data)!==JSON.stringify(draws);
-  snapshot=false;
-  if(publicDraws.length){
-    // Keep only newer public results. Never cache private simulation archives.
-    const extra=draws.filter(row=>row[0]>publicDraws[0][0]);
-    try{localStorage.setItem('shuji.public.draws',JSON.stringify(extra))}catch{}
+  const best=drawFeed.cached(draws);
+  if(data.length&&data[0][0]>best[0][0])return false;
+  if(best!==draws){
+    const changed=!snapshot||best[0][0]!==data[0]?.[0];
+    if(changed)installSnapshot(best);
+    return changed;
   }
-  if(changed){
+  const different=JSON.stringify(data)!==JSON.stringify(draws);
+  const changed=snapshot||different;
+  snapshot=false;
+  drawFeed.persist(draws);
+  if(different){
     const pinned=data[boardState.end]?.[0];
     if(pinned)boardState.end=draws.findIndex(r=>r[0]===pinned);
     else boardState.match=null;
+    if(data[0]?.[0]!==draws[0][0])finalSheet.follow();
     data=draws;ref=0;
   }
   live=status;plans=records;disconnected=false;bookSeed=false;
+  if(changed&&!bookRoute())comparison.start();
   if(bookRoute())cashbook.refresh(data,true);
   return changed;
 }
+function drawNotice(){
+  if(!data.length||![0,14].includes(page))return '';
+  const old=drawFeed.stale();
+  if(!old&&!snapshot&&!disconnected)return '';
+  const msg=old?'尚未取得新开奖，以下是上次试算，联网后会自动补查。':
+    (snapshot?'按已核对的公开开奖在本机计算。':'暂时无法连接，已保留上次记录。');
+  return `<div class="cmpNotice" role="status">开奖截至 ${data[0][0]} 期 · ${msg}</div>`;
+}
 function updateSyncBar(){
+  if($('drawNotice'))$('drawNotice').innerHTML=drawNotice();
   if($('syncBar'))$('syncBar').innerHTML=syncBar();
 }
 let nextStatusPoll=0;
@@ -235,7 +255,21 @@ async function pollState(){
   if(location.hash==='#riddles')return riddles.check();
   if(location.hash==='#handan')return handan.check();
   if(bookRoute())cashbook.refresh(data);
-  if(document.hidden||offlineFile||opening||!data.length||busy||polling||Date.now()<nextStatusPoll)return;
+  if(document.hidden||opening||!data.length||busy||polling)return;
+  if(!bookRoute()&&(!offlineFile||reportFile)){
+    if(drawFeed.stale()||snapshot)updateSyncBar();
+    drawFeed.check();
+    if(reportFile)return;
+    if(snapshot&&!drawFeed.stale()&&Date.now()>=nextStatusPoll){
+      nextStatusPoll=Date.now()+300000;
+      polling=true;
+      try{if(await loadState())render()}
+      catch(e){backoff(e)}
+      finally{polling=false;updateSyncBar()}
+      return;
+    }
+  }
+  if(offlineFile||Date.now()<nextStatusPoll)return;
   const due=Date.parse(live?.nextCheck);
   if(Number.isFinite(due)&&due>Date.now())return;
   nextStatusPoll=Date.now()+300000;
@@ -255,7 +289,7 @@ async function pollState(){
         $('planHistory').innerHTML=planHistory();
       }
     }else live=status;
-  }catch(e){disconnected=true;backoff(e)}
+  }catch(e){disconnected=true;backoff(e);drawFeed.check()}
   finally{polling=false;updateSyncBar()}
 }
 async function syncDraws(){
@@ -266,11 +300,15 @@ async function syncDraws(){
     const r=await fetch('/sync',{method:'POST'});
     if(!r.ok&&r.status!==503)throw Error();
     await loadState();
+    if(page===0)finalSheet.follow();
     if(!r.ok)throw Error();
     if(bookRoute())return;
     const diff=data.length-prev;
     toast(diff?'新增 '+diff+' 期开奖':'已核对数据源，截至第 '+data[0][0]+' 期');
-  }catch{if(!bookRoute())toast('同步失败，已保留上次记录。请稍后再试。')}
+  }catch{
+    const before=data[0]?.[0];await drawFeed.check(true);
+    if(!bookRoute())toast(before===data[0]?.[0]?'同步暂不可用，已保留上次记录。':'已补至第 '+data[0][0]+' 期');
+  }
   finally{busy=false;if(!bookRoute())render()}
 }
 let planWindow=1;
@@ -392,7 +430,7 @@ function home(){
   const [id,day,s]=data[0],rows=data.slice(0,count),f=freq(rows,position),max=Math.max(...f),hot=f.flatMap((v,i)=>v===max?[i]:[]);
   const waves=Array.from({length:32},(_,i)=>`<path d="M ${70+i*6} 320 Q ${260+i*7} ${20-i*3} 510 ${20+i*6}"/>`).join('');
   const n=rows.filter(r=>sum(r[2])===9).length;
-  return finalSheet.view()+`<div class="grid"><section class="card latest">
+  return `<div id="comparisonLink">${comparison.teaser()}</div>`+finalSheet.view()+`<div class="grid"><section class="card latest">
   <svg class="etch" viewBox="0 0 440 270" preserveAspectRatio="none" fill="none" stroke="#9efbe0" stroke-width=".8" opacity=".24">${waves}</svg>
   <div class="row"><h2>${snapshot?'本地最近开奖':'最新开奖'}</h2><small>${day}</small></div>
   <div><small>第 ${id} 期</small><div class="nums">${[...s].map(d=>`<span class="ball">${d}</span>`).join('')}</div></div>
@@ -2929,18 +2967,18 @@ function backoff(e){
 // scheduled draw refresh may subsequently need the authenticated results service.
 let bookSeed=false;
 function showSnapshot(){
-  let extra=[];
-  try{
-    const cache=JSON.parse(localStorage.getItem('shuji.public.draws')||'[]');
-    if(Array.isArray(cache)&&cache.every((r,i)=>Array.isArray(r)&&r.length===3&&r.every(v=>typeof v==='string')&&
-      /^\d{7}$/.test(r[0])&&/^\d{4}-\d\d-\d\d$/.test(r[1])&&/^\d{3}$/.test(r[2])&&
-      r[0]>publicDraws[0][0]&&(!i||r[0]<cache[i-1][0])))extra=cache;
-  }catch{}
-  data=extra.concat(publicDraws);plans=[];snapshot=true;
+  const latest=drawFeed.cached(publicDraws);
+  if(!data.length||latest[0][0]>=data[0][0])installSnapshot(latest);
+}
+function installSnapshot(rows){
+  if(data[0]?.[0]!==rows[0][0])finalSheet.follow();
+  data=rows;plans=[];snapshot=true;ref=0;
   const due=Date.parse(data[0][1]+'T21:30:00+08:00')+86400000;
   live={latest:data[0][0],nextCheck:new Date(due).toISOString()};
+  if(!bookRoute())comparison.start();
 }
 async function openPage(){
+  if(!location.hash||location.hash==='#home')finalSheet.follow();
   if(location.hash==='#riddles'){render();return}
   if(location.hash==='#handan'){render();return}
   if(bookRoute()){
@@ -2951,7 +2989,7 @@ async function openPage(){
       render();pollState();return;
     }
   }
-  if(opening||data.length&&!bookSeed){render();return}
+  if(opening||data.length&&!bookSeed){render();pollState();return}
   bookSeed=false;
   opening=true;loadError='';render();
   try{
@@ -2976,7 +3014,7 @@ async function openPage(){
     if(page===4&&query.has('right'))ledger.top();
     else if(page===4&&boardState.col===TAIL_COL&&query.has('line'))locateSlope();
   }
-  if(!snapshot&&live.nextCheck)pollState();
+  if(live.nextCheck)pollState();
 }
 window.addEventListener('hashchange',()=>{openPage();window.scrollTo(0,0)});
 window.addEventListener('resize',draw);
@@ -2991,7 +3029,8 @@ window.addEventListener('storage',e=>{
   if(!e.key||e.key===cashbook.storage||e.key==='shuji.public.draws')cashbook.refresh(data,true);
 });
 setInterval(pollState,30000);
-if(!offlineFile){
+if(!offlineFile||reportFile){
+  window.addEventListener('online',()=>{nextStatusPoll=0;if(data.length&&(snapshot||drawFeed.stale()))drawFeed.check(true);pollState()});
   document.addEventListener('visibilitychange',pollState);
   window.addEventListener('focus',pollState);
 }
