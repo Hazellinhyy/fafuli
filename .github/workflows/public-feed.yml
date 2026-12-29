@@ -1,0 +1,30 @@
+name: Refresh public 3D results
+on:
+  schedule:
+    # Beijing 21:40, 22:40 and next-day catch-up at 07:10
+    - cron: '40 13,14 * * *'
+    - cron: '10 23 * * *'
+  workflow_dispatch:
+permissions:
+  contents: write
+concurrency:
+  group: public-3d-feed
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.repository == 'Hazellinhyy/fafuli' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    steps:
+      - uses: actions/checkout@d23441a48e516b6c34aea4fa41551a30e30af803
+        with:
+          ref: main
+      - name: Verify public results and refresh the fallback
+        run: |
+          node refresh-public.mjs
+          git add -- public-feed.json
+          if git diff --cached --quiet; then exit 0; fi
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git commit -m "Refresh verified public 3D results" -- public-feed.json
+          git push origin HEAD:main
